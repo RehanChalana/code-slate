@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createStarterWorkspace } from '../../src/main/demo'
 import { Workspace } from '../../src/main/workspace'
 
 async function write(root: string, rel: string, content: string): Promise<void> {
@@ -158,6 +159,63 @@ describe('Workspace', () => {
     expect(reread.content).toBe(next)
   })
 
+  it('exposes the Markdown body separately from the raw file', async () => {
+    const doc = await workspace.readDoc('Projects/Octoman/Tasks/task-001.md')
+    expect(doc.content).toContain('---')
+    expect(doc.body).toContain('# Implement SCHIP')
+    expect(doc.body).not.toContain('custom_field')
+  })
+
+  it('updates task fields through the structured editor API', async () => {
+    const path = 'Projects/Octoman/Tasks/task-001.md'
+    const meta = await workspace.updateTask(path, {
+      title: 'Ship SCHIP',
+      status: 'done',
+      priority: 'urgent',
+      due: '2026-12-31',
+      project: 'Phoenix',
+      tags: ['golang', 'release'],
+      body: 'Updated description.\n\n- [ ] verify the opcodes'
+    })
+
+    expect(meta.title).toBe('Ship SCHIP')
+    expect(meta.status).toBe('done')
+    expect(meta.priority).toBe('urgent')
+    expect(meta.due).toBe('2026-12-31')
+    expect(meta.project).toBe('Phoenix')
+    expect(meta.tags).toEqual(['golang', 'release'])
+
+    const doc = await workspace.readDoc(path)
+    expect(doc.content).toContain('custom_field: keep-me')
+    expect(doc.content).toContain('id: task-001')
+    expect(doc.body).toContain('# Ship SCHIP')
+    expect(doc.body).toContain('Updated description.')
+    expect(doc.body).toContain('verify the opcodes')
+    expect(doc.body).not.toContain('Body text that must survive')
+  })
+
+  it('updates a snippet through the structured editor API', async () => {
+    const path = 'Snippets/fetch.md'
+    const meta = await workspace.updateSnippet(path, {
+      title: 'Retry helper',
+      language: 'go',
+      tags: ['network', 'go'],
+      description: 'Retries a request three times.',
+      code: 'resp, err := client.Do(req)'
+    })
+
+    expect(meta.type).toBe('snippet')
+    expect(meta.language).toBe('go')
+    expect(meta.tags).toEqual(['network', 'go'])
+
+    const doc = await workspace.readDoc(path)
+    expect(doc.body).toContain('# Retry helper')
+    expect(doc.body).toContain('Retries a request three times.')
+    expect(doc.body).toContain('~~~go')
+    expect(doc.body).toContain('client.Do(req)')
+    expect(doc.body).not.toContain('export const retry')
+  })
+
   it('creates and deletes documents inside the workspace', async () => {
     const meta = await workspace.createDoc('Inbox/Idea.md', '---\ntype: note\ntitle: Idea\n---\n\n# Idea\n')
     expect(meta.title).toBe('Idea')
@@ -165,6 +223,24 @@ describe('Workspace', () => {
 
     await workspace.deletePath('Inbox/Idea.md')
     expect(workspace.snapshot().docs.some((doc) => doc.path === 'Inbox/Idea.md')).toBe(false)
+  })
+
+  it('initializes a new workspace with starter folders and a welcome note', async () => {
+    const starterRoot = join(root, 'Starter Workspace')
+    await createStarterWorkspace(starterRoot)
+
+    const entries = await fs.readdir(starterRoot)
+    expect(entries).toEqual(expect.arrayContaining(['Inbox', 'Notes', 'Projects', 'Snippets']))
+
+    const welcome = await fs.readFile(join(starterRoot, 'Notes/Welcome.md'), 'utf8')
+    expect(welcome).toContain('Welcome to Starter Workspace')
+    expect(welcome).toContain('type: note')
+    expect(welcome).toContain('[[Another note]]')
+
+    const config = JSON.parse(
+      await fs.readFile(join(starterRoot, '.codeslate/config.json'), 'utf8')
+    ) as { name: string }
+    expect(config.name).toBe('Starter Workspace')
   })
 
   it('rejects paths outside the workspace', async () => {

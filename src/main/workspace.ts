@@ -10,6 +10,8 @@ import type {
   Priority,
   SaveResult,
   SearchHit,
+  SnippetInput,
+  TaskInput,
   TaskStatus,
   TreeNode,
   WorkspaceSnapshot
@@ -158,6 +160,14 @@ async function writeAtomic(absPath: string, content: string): Promise<void> {
   const temp = `${absPath}.tmp-${process.pid}-${Date.now()}`
   await fs.writeFile(temp, content, 'utf8')
   await fs.rename(temp, absPath)
+}
+
+function docBody(raw: string): string {
+  try {
+    return matter(raw).content
+  } catch {
+    return raw
+  }
 }
 
 function snippetAround(raw: string, term: string): string {
@@ -327,7 +337,7 @@ export class Workspace {
     this.docs.set(rel, meta)
     this.raw.set(rel, raw)
     this.cache.set(rel, { mtimeMs: stat.mtimeMs, size: stat.size, meta })
-    return { meta, content: raw }
+    return { meta, content: raw, body: docBody(raw) }
   }
 
   async saveDoc(
@@ -403,6 +413,64 @@ export class Workspace {
     const parsed = matter(raw)
     const data = { ...(parsed.data as Record<string, unknown>), status }
     const next = matter.stringify(parsed.content, data)
+    await writeAtomic(absPath, next)
+    this.suppressWrites()
+    const stat = await fs.stat(absPath)
+    const meta = parseDoc(rel, next, stat.mtimeMs)
+    this.docs.set(rel, meta)
+    this.raw.set(rel, next)
+    this.cache.set(rel, { mtimeMs: stat.mtimeMs, size: stat.size, meta })
+    return meta
+  }
+
+  async updateTask(rel: string, input: TaskInput): Promise<DocMeta> {
+    const absPath = this.abs(rel)
+    const raw = await fs.readFile(absPath, 'utf8')
+    const parsed = matter(raw)
+    const data = { ...(parsed.data as Record<string, unknown>) }
+    const title = input.title.replace(/\s+/g, ' ').trim() || 'Untitled task'
+    data.type = 'task'
+    data.title = title
+    data.status = normalizeStatus(input.status)
+    data.priority = normalizePriority(input.priority)
+    data.tags = normalizeTags(input.tags)
+    if (input.due) data.due = input.due
+    else delete data.due
+    const project = input.project?.trim()
+    if (project) data.project = project
+    else delete data.project
+
+    const description = input.body.trim()
+    const content = `\n# ${title}\n${description ? `\n${description}\n` : '\n'}`
+    const next = matter.stringify(content, data)
+    await writeAtomic(absPath, next)
+    this.suppressWrites()
+    const stat = await fs.stat(absPath)
+    const meta = parseDoc(rel, next, stat.mtimeMs)
+    this.docs.set(rel, meta)
+    this.raw.set(rel, next)
+    this.cache.set(rel, { mtimeMs: stat.mtimeMs, size: stat.size, meta })
+    return meta
+  }
+
+  async updateSnippet(rel: string, input: SnippetInput): Promise<DocMeta> {
+    const absPath = this.abs(rel)
+    const raw = await fs.readFile(absPath, 'utf8')
+    const parsed = matter(raw)
+    const data = { ...(parsed.data as Record<string, unknown>) }
+    const title = input.title.replace(/\s+/g, ' ').trim() || 'Untitled snippet'
+    const language = input.language.trim() || 'text'
+    data.type = 'snippet'
+    data.title = title
+    data.language = language
+    data.tags = normalizeTags(input.tags)
+
+    const description = input.description.trim()
+    const code = input.code.replace(/\s+$/, '')
+    const parts = [`\n# ${title}\n`]
+    if (description) parts.push(`\n${description}\n`)
+    parts.push(`\n~~~${language}\n${code}\n~~~\n`)
+    const next = matter.stringify(parts.join(''), data)
     await writeAtomic(absPath, next)
     this.suppressWrites()
     const stat = await fs.stat(absPath)

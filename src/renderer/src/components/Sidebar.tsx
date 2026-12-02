@@ -11,8 +11,8 @@ import {
   Settings,
   Trash2
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import type { TreeNode } from '@shared/types'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { DocMeta, TreeNode } from '@shared/types'
 import { useStore } from '@/store'
 import { IconButton } from './ui'
 
@@ -24,6 +24,27 @@ function ancestors(path: string): string[] {
   for (const part of parts) {
     current = current ? `${current}/${part}` : part
     result.push(current)
+  }
+  return result
+}
+
+/**
+ * Tasks and snippets have dedicated editors, so their Markdown files are not
+ * exposed as directly editable documents in the explorer.
+ */
+function filterExplorer(nodes: TreeNode[], docs: Record<string, DocMeta>): TreeNode[] {
+  const result: TreeNode[] = []
+  for (const node of nodes) {
+    if (node.kind === 'file') {
+      const type = docs[node.path]?.type
+      if (type === 'task' || type === 'snippet') continue
+      result.push(node)
+      continue
+    }
+    const children = filterExplorer(node.children ?? [], docs)
+    const name = node.name.toLowerCase()
+    if (children.length === 0 && (name === 'tasks' || name === 'snippets')) continue
+    result.push({ ...node, children })
   }
   return result
 }
@@ -198,7 +219,10 @@ export function Sidebar(): ReactNode {
   const openPrompt = useStore((state) => state.openPrompt)
   const createFolder = useStore((state) => state.createFolder)
 
-  const noteCount = Object.keys(docs).length
+  const noteCount = Object.values(docs).filter(
+    (doc) => doc.type !== 'task' && doc.type !== 'snippet'
+  ).length
+  const visibleTree = useMemo(() => filterExplorer(tree, docs), [tree, docs])
 
   const newFolder = (): void => {
     openPrompt({
@@ -237,12 +261,12 @@ export function Sidebar(): ReactNode {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
-        {tree.length === 0 ? (
+        {visibleTree.length === 0 ? (
           <div className="px-2 py-6 text-xs leading-relaxed text-muted">
-            This workspace has no Markdown files yet. Create a note to get started.
+            This workspace has no notes yet. Create a note to get started.
           </div>
         ) : (
-          <FileTree nodes={tree} key={root ?? 'workspace'} />
+          <FileTree nodes={visibleTree} key={root ?? 'workspace'} />
         )}
       </div>
 

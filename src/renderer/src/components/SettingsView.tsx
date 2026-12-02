@@ -1,4 +1,4 @@
-import { FolderOpen, Info, Keyboard, Moon, RefreshCw, Sun } from 'lucide-react'
+import { FolderOpen, FolderPlus, Info, Keyboard, Moon, RefreshCw, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useStore } from '@/store'
 import { Button, Kbd } from './ui'
@@ -19,6 +19,7 @@ export function SettingsView(): ReactNode {
   const theme = useStore((state) => state.theme)
   const toggleTheme = useStore((state) => state.toggleTheme)
   const openWorkspace = useStore((state) => state.openWorkspace)
+  const createWorkspace = useStore((state) => state.createWorkspace)
   const refresh = useStore((state) => state.refresh)
 
   const counts = Object.values(docs).reduce<Record<string, number>>((accumulator, doc) => {
@@ -58,6 +59,9 @@ export function SettingsView(): ReactNode {
             <div className="flex flex-wrap gap-2">
               <Button variant="subtle" size="sm" onClick={() => void openWorkspace()}>
                 <FolderOpen size={14} /> Open another folder
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => void createWorkspace()}>
+                <FolderPlus size={14} /> Create workspace
               </Button>
               <Button variant="ghost" size="sm" onClick={() => void refresh()}>
                 <RefreshCw size={13} /> Rescan files

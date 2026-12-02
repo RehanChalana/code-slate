@@ -3,6 +3,7 @@ import type { CodeSlateAPI, FsEvent } from '../shared/types'
 
 const api: CodeSlateAPI = {
   pickWorkspace: () => ipcRenderer.invoke('workspace:pick'),
+  createWorkspace: () => ipcRenderer.invoke('workspace:create'),
   openWorkspace: (root) => ipcRenderer.invoke('workspace:open', root),
   openDemo: () => ipcRenderer.invoke('workspace:demo'),
   getRecent: () => ipcRenderer.invoke('workspace:recent'),
@@ -15,6 +16,8 @@ const api: CodeSlateAPI = {
   renamePath: (from, to) => ipcRenderer.invoke('fs:rename', from, to),
   deletePath: (path) => ipcRenderer.invoke('fs:delete', path),
   updateTaskStatus: (path, status) => ipcRenderer.invoke('task:status', path, status),
+  updateTask: (path, input) => ipcRenderer.invoke('task:update', path, input),
+  updateSnippet: (path, input) => ipcRenderer.invoke('snippet:update', path, input),
   search: (query) => ipcRenderer.invoke('search', query),
   backlinks: (path) => ipcRenderer.invoke('doc:backlinks', path),
   openInShell: (path) => ipcRenderer.invoke('shell:open', path),

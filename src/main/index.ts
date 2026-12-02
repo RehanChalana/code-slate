@@ -1,9 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { createDemoWorkspace } from './demo'
+import { createDemoWorkspace, createStarterWorkspace } from './demo'
 import { workspace } from './workspace'
-import type { TaskStatus, WorkspaceSnapshot } from '../shared/types'
+import type { Priority, SnippetInput, TaskInput, TaskStatus, WorkspaceSnapshot } from '../shared/types'
 
 interface AppConfig {
   recent: string[]
@@ -35,6 +35,25 @@ function requireString(value: unknown, name: string): string {
   return value
 }
 
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function stringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.map((entry) => String(entry).trim()).filter(Boolean)
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Invalid document fields')
+  }
+  return value as Record<string, unknown>
+}
+
+const TASK_STATUSES: TaskStatus[] = ['backlog', 'todo', 'in-progress', 'done']
+const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent']
+
 async function openWorkspace(root: string): Promise<WorkspaceSnapshot> {
   const snapshot = await workspace.open(root)
   await addRecent(snapshot.root)
@@ -54,6 +73,30 @@ function registerIpc(): void {
   ipcMain.handle('workspace:open', async (_event, root: unknown) =>
     openWorkspace(requireString(root, 'workspace path'))
   )
+
+  ipcMain.handle('workspace:create', async () => {
+    const result = await dialog.showSaveDialog({
+      title: 'Create a Code Slate workspace',
+      buttonLabel: 'Create workspace',
+      defaultPath: join(app.getPath('documents'), 'Code Slate Workspace')
+    })
+    if (result.canceled || !result.filePath) return null
+
+    const root = result.filePath
+    const existing = await fs.stat(root).catch(() => null)
+    if (existing) {
+      if (!existing.isDirectory()) throw new Error('That path is a file, not a folder')
+      const entries = await fs.readdir(root)
+      if (entries.length > 0) {
+        throw new Error('Choose a new or empty folder for the workspace')
+      }
+    } else {
+      await fs.mkdir(root, { recursive: true })
+    }
+
+    await createStarterWorkspace(root)
+    return openWorkspace(root)
+  })
 
   ipcMain.handle('workspace:demo', async () => {
     const root = await createDemoWorkspace()
@@ -123,6 +166,41 @@ function registerIpc(): void {
     const next = requireString(status, 'status') as TaskStatus
     if (!allowed.includes(next)) throw new Error('Invalid task status')
     return workspace.updateTaskStatus(requireString(path, 'task path'), next)
+  })
+
+  ipcMain.handle('task:update', async (_event, path: unknown, fields: unknown) => {
+    const input = record(fields)
+    const status = requireString(input.status, 'status') as TaskStatus
+    const priority = requireString(input.priority, 'priority') as Priority
+    if (!TASK_STATUSES.includes(status)) throw new Error('Invalid task status')
+    if (!PRIORITIES.includes(priority)) throw new Error('Invalid task priority')
+    const due = optionalString(input.due)
+    const task: TaskInput = {
+      title: requireString(input.title, 'title'),
+      status,
+      priority,
+      tags: stringArray(input.tags),
+      body: typeof input.body === 'string' ? input.body : ''
+    }
+    if (due) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error('Invalid due date')
+      task.due = due
+    }
+    const project = optionalString(input.project)
+    if (project) task.project = project
+    return workspace.updateTask(requireString(path, 'task path'), task)
+  })
+
+  ipcMain.handle('snippet:update', async (_event, path: unknown, fields: unknown) => {
+    const input = record(fields)
+    const snippet: SnippetInput = {
+      title: requireString(input.title, 'title'),
+      language: optionalString(input.language) ?? 'text',
+      tags: stringArray(input.tags),
+      description: typeof input.description === 'string' ? input.description : '',
+      code: typeof input.code === 'string' ? input.code : ''
+    }
+    return workspace.updateSnippet(requireString(path, 'snippet path'), snippet)
   })
 
   ipcMain.handle('doc:backlinks', async (_event, path: unknown) =>

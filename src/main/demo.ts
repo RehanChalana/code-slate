@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { app } from 'electron'
 
 function datePlus(days: number): string {
@@ -40,6 +40,56 @@ async function write(root: string, rel: string, content: string): Promise<void> 
   const path = join(root, rel)
   await fs.mkdir(join(path, '..'), { recursive: true })
   await fs.writeFile(path, content, 'utf8')
+}
+
+export async function createStarterWorkspace(root: string): Promise<void> {
+  const name = basename(root)
+  await fs.mkdir(join(root, '.codeslate'), { recursive: true })
+  await fs.writeFile(
+    join(root, '.codeslate', 'config.json'),
+    `${JSON.stringify({ version: 1, name }, null, 2)}\n`,
+    'utf8'
+  )
+  for (const folder of ['Inbox', 'Notes', 'Projects', 'Snippets']) {
+    await fs.mkdir(join(root, folder), { recursive: true })
+  }
+  await write(
+    root,
+    'Notes/Welcome.md',
+    `---
+type: note
+title: Welcome to ${name}
+tags:
+  - getting-started
+---
+
+# Welcome to ${name}
+
+This folder is your workspace. Every note, project, task, and snippet is a
+Markdown file stored here — there is no database and no account.
+
+## Get started
+
+- Press **Ctrl/Cmd + N** to create a note.
+- Press **Ctrl/Cmd + K** to search or run a command.
+- Open **Tasks** in the top bar to create and drag tasks.
+- Open **Snippets** to save reusable code.
+- Use wiki links such as \`[[Another note]]\` to connect notes. A missing
+  target is created when you click it.
+
+## Folders
+
+| Folder | Purpose |
+| --- | --- |
+| \`Notes/\` | General notes and technical documentation |
+| \`Projects/\` | Project pages and their tasks |
+| \`Inbox/\` | Quick captures |
+| \`Snippets/\` | Reusable code snippets |
+
+Task and snippet files are managed by their dedicated editors, so they do not
+appear as raw files in the explorer. Everything remains plain Markdown on disk.
+`
+  )
 }
 
 export async function createDemoWorkspace(): Promise<string> {

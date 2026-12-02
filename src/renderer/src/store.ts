@@ -1,5 +1,13 @@
 import { create } from 'zustand'
-import type { DocMeta, FsEvent, TaskStatus, TreeNode, WorkspaceSnapshot } from '@shared/types'
+import type {
+  DocMeta,
+  FsEvent,
+  SnippetInput,
+  TaskInput,
+  TaskStatus,
+  TreeNode,
+  WorkspaceSnapshot
+} from '@shared/types'
 
 export type View = 'dashboard' | 'note' | 'tasks' | 'snippets' | 'settings'
 
@@ -42,14 +50,23 @@ interface AppStore {
   theme: 'dark' | 'light'
   toasts: Toast[]
   prompt: PromptConfig | null
+  taskEditorPath: string | null
+  snippetEditorPath: string | null
 
   loadRecents: () => Promise<void>
   openWorkspace: () => Promise<void>
+  createWorkspace: () => Promise<void>
   openRecent: (root: string) => Promise<void>
   openDemo: () => Promise<void>
   applySnapshot: (snapshot: WorkspaceSnapshot) => void
   refresh: () => Promise<void>
   openDoc: (path: string) => Promise<void>
+  openTask: (path: string) => void
+  openSnippet: (path: string) => void
+  closeTaskEditor: () => void
+  closeSnippetEditor: () => void
+  saveTask: (path: string, input: TaskInput) => Promise<boolean>
+  saveSnippet: (path: string, input: SnippetInput) => Promise<boolean>
   updateContent: (content: string) => void
   saveCurrent: (force?: boolean) => Promise<boolean>
   reloadConflict: () => Promise<void>
@@ -172,6 +189,8 @@ export const useStore = create<AppStore>((set, get) => ({
   theme: 'dark',
   toasts: [],
   prompt: null,
+  taskEditorPath: null,
+  snippetEditorPath: null,
 
   loadRecents: async () => {
     try {
@@ -196,6 +215,27 @@ export const useStore = create<AppStore>((set, get) => ({
     } catch (error) {
       set({ loading: false })
       get().toast(error instanceof Error ? error.message : 'Could not open workspace', 'error')
+    }
+  },
+
+  createWorkspace: async () => {
+    try {
+      set({ loading: true })
+      const snapshot = await window.api.createWorkspace()
+      if (!snapshot) {
+        set({ loading: false })
+        return
+      }
+      get().applySnapshot(snapshot)
+      set({ view: 'dashboard' })
+      await get().loadRecents()
+      get().toast('Workspace created', 'success')
+    } catch (error) {
+      set({ loading: false })
+      get().toast(
+        error instanceof Error ? error.message : 'Could not create workspace',
+        'error'
+      )
     }
   },
 
@@ -237,7 +277,13 @@ export const useStore = create<AppStore>((set, get) => ({
         docs,
         loading: false,
         currentPath: currentStillExists ? state.currentPath : null,
-        view: currentStillExists ? state.view : state.view === 'note' ? 'dashboard' : state.view
+        view: currentStillExists ? state.view : state.view === 'note' ? 'dashboard' : state.view,
+        taskEditorPath:
+          state.taskEditorPath && docs[state.taskEditorPath] ? state.taskEditorPath : null,
+        snippetEditorPath:
+          state.snippetEditorPath && docs[state.snippetEditorPath]
+            ? state.snippetEditorPath
+            : null
       }
     })
   },
@@ -252,6 +298,15 @@ export const useStore = create<AppStore>((set, get) => ({
   },
 
   openDoc: async (path) => {
+    const known = get().docs[path]
+    if (known?.type === 'task') {
+      get().openTask(path)
+      return
+    }
+    if (known?.type === 'snippet') {
+      get().openSnippet(path)
+      return
+    }
     const state = get()
     if (state.currentPath === path && state.view === 'note') return
     if (state.currentPath && state.content !== state.savedContent) {
@@ -261,6 +316,12 @@ export const useStore = create<AppStore>((set, get) => ({
     try {
       set({ loading: true })
       const doc = await window.api.readDoc(path)
+      if (doc.meta.type === 'task' || doc.meta.type === 'snippet') {
+        set((current) => ({ loading: false, docs: { ...current.docs, [path]: doc.meta } }))
+        if (doc.meta.type === 'task') get().openTask(path)
+        else get().openSnippet(path)
+        return
+      }
       set((current) => ({
         currentPath: path,
         content: doc.content,
@@ -274,6 +335,41 @@ export const useStore = create<AppStore>((set, get) => ({
     } catch {
       set({ loading: false })
       get().toast(`Could not open ${path}`, 'error')
+    }
+  },
+
+  openTask: (path) => set({ taskEditorPath: path, snippetEditorPath: null }),
+  openSnippet: (path) => set({ snippetEditorPath: path, taskEditorPath: null }),
+  closeTaskEditor: () => set({ taskEditorPath: null }),
+  closeSnippetEditor: () => set({ snippetEditorPath: null }),
+
+  saveTask: async (path, input) => {
+    try {
+      const meta = await window.api.updateTask(path, input)
+      set((state) => ({
+        docs: { ...state.docs, [path]: meta },
+        taskEditorPath: null
+      }))
+      get().toast('Task saved', 'success')
+      return true
+    } catch (error) {
+      get().toast(error instanceof Error ? error.message : 'Could not save task', 'error')
+      return false
+    }
+  },
+
+  saveSnippet: async (path, input) => {
+    try {
+      const meta = await window.api.updateSnippet(path, input)
+      set((state) => ({
+        docs: { ...state.docs, [path]: meta },
+        snippetEditorPath: null
+      }))
+      get().toast('Snippet saved', 'success')
+      return true
+    } catch (error) {
+      get().toast(error instanceof Error ? error.message : 'Could not save snippet', 'error')
+      return false
     }
   },
 
@@ -442,6 +538,10 @@ export const useStore = create<AppStore>((set, get) => ({
     if (!confirmed) return
     try {
       await window.api.deletePath(path)
+      set((state) => ({
+        taskEditorPath: state.taskEditorPath === path ? null : state.taskEditorPath,
+        snippetEditorPath: state.snippetEditorPath === path ? null : state.snippetEditorPath
+      }))
       if (get().currentPath === path) {
         set({
           currentPath: null,

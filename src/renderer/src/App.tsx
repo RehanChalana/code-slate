@@ -7,7 +7,9 @@ import { PromptDialog } from './components/PromptDialog'
 import { QuickCapture } from './components/QuickCapture'
 import { SettingsView } from './components/SettingsView'
 import { Sidebar } from './components/Sidebar'
+import { SnippetDialog } from './components/SnippetDialog'
 import { SnippetsView } from './components/SnippetsView'
+import { TaskDialog } from './components/TaskDialog'
 import { TasksView } from './components/TasksView'
 import { Toasts } from './components/Toasts'
 import { TopBar } from './components/TopBar'
@@ -90,6 +92,8 @@ export default function App(): ReactNode {
 
       <CommandPalette />
       <QuickCapture />
+      <TaskDialog />
+      <SnippetDialog />
       <PromptDialog />
       <Toasts />
     </div>

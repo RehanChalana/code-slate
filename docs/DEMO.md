@@ -13,7 +13,7 @@ npm run dev          # or: npm start
 - [ ] Use a 1360×860 or larger window; the board and split editor are designed for it.
 - [ ] Reset the demo workspace so the first run is predictable:
       `rm -rf "$HOME/Documents/Code Slate Demo"`
-- [ ] Click **Try the demo** on the welcome screen. It creates `~/Documents/Code Slate Demo`.
+- [ ] Click **Try the demo** on the welcome screen. It creates `~/Documents/Code Slate Demo`. (Also point out **Create workspace**, which initializes a new folder with starter directories.)
 - [ ] Keep a terminal open in the demo folder for the filesystem moment:
       `cd "$HOME/Documents/Code Slate Demo"`
 - [ ] Optional: open `Notes/welcome.md` in a plain text editor to prove the files are ordinary Markdown.
@@ -59,11 +59,11 @@ Talk track: "Frontmatter is YAML, everything else is ordinary Markdown. Unknown 
 
    Point at `status: in-progress`. "The board is a view. The file is the data."
 
-5. Click a card to open the underlying task note.
+5. Click a card to open Code Slate's structured task editor. Change the priority or title and save; point out that the Markdown file is still updated on disk, but the raw task file is intentionally hidden from the explorer.
 
 ## 4:30 — Snippets and quick capture (45 s)
 
-1. Open **Snippets** and copy the retry helper; the copy icon confirms.
+1. Open **Snippets** and copy the retry helper; the copy icon confirms. Click the card to open the snippet editor and show the form around the stored code.
 2. Press `Ctrl/Cmd+Shift+N`, type an idea, choose **Task**, and capture it. It appears in `Inbox/` and on the board.
 
 ## 5:15 — Filesystem is the source of truth (45 s)

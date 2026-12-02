@@ -186,6 +186,11 @@ async function main() {
   await page.getByText('Good morning').or(page.getByText('Good afternoon')).or(page.getByText('Good evening')).first().waitFor({ timeout: 20000 })
   check(true, 'opened a recent workspace and rendered the dashboard')
 
+  const aside = page.locator('aside')
+  check((await aside.getByText('Smoke task', { exact: true }).count()) === 0, 'explorer hides task source files')
+  check((await aside.getByText('Retry helper', { exact: true }).count()) === 0, 'explorer hides snippet source files')
+  check((await aside.getByText('Snippets', { exact: true }).count()) === 0, 'explorer hides the snippet folder')
+
   const stats = page.locator('main').getByText('Open tasks')
   check(await stats.count() > 0, 'dashboard shows task statistics')
 
@@ -253,6 +258,42 @@ async function main() {
     text.includes('status: in-progress')
   )
   check(moved.includes('status: in-progress'), 'drag-and-drop moves a task to another column on disk')
+
+  await page.getByRole('heading', { name: 'Smoke task' }).click()
+  await page.locator('#task-title').waitFor({ timeout: 10000 })
+  check(true, 'clicking a task opens the structured task editor')
+  check((await page.locator('#task-status').inputValue()) === 'in-progress', 'task editor reflects the board status')
+  await page.locator('#task-title').fill('Smoke task renamed')
+  await page.locator('#task-priority').selectOption('urgent')
+  await page.getByRole('button', { name: 'Save task' }).click()
+  await page.locator('#task-title').waitFor({ state: 'hidden', timeout: 10000 })
+  const editedTask = await waitForFile(
+    'Projects/Phoenix/Tasks/task-a.md',
+    (text) => text.includes('title: Smoke task renamed')
+  )
+  check(editedTask.includes('status: in-progress'), 'task editor keeps the board status')
+  check(editedTask.includes('priority: urgent'), 'task editor persists priority changes')
+  check(editedTask.includes('Drag me across the board.'), 'task editor preserves the task body')
+  check(editedTask.includes('type: task'), 'task file stays Markdown with frontmatter')
+  await page.getByRole('heading', { name: 'Smoke task renamed' }).waitFor({ timeout: 10000 })
+
+  await page.locator('header').getByRole('button', { name: 'Snippets', exact: true }).click()
+  await page.getByRole('heading', { name: 'Retry helper' }).click()
+  await page.locator('#snippet-code').waitFor({ timeout: 10000 })
+  check(true, 'clicking a snippet opens the structured snippet editor')
+  check((await page.locator('#snippet-code').inputValue()).includes('export const retry = 3'), 'snippet editor extracts code from the Markdown file')
+  await page.locator('#snippet-title').fill('Retry helper v2')
+  await page.locator('#snippet-code').fill('export const retry = 5\nexport const timeout = 2000')
+  await page.getByRole('button', { name: 'Save snippet' }).click()
+  await page.locator('#snippet-code').waitFor({ state: 'hidden', timeout: 10000 })
+  const editedSnippet = await waitForFile(
+    'Snippets/retry.md',
+    (text) => text.includes('export const retry = 5')
+  )
+  check(editedSnippet.includes('title: Retry helper v2'), 'snippet editor persists the title')
+  check(editedSnippet.includes('export const timeout = 2000'), 'snippet editor persists code changes')
+  check(editedSnippet.includes('~~~typescript'), 'snippet stays a fenced Markdown code block')
+  await page.getByRole('heading', { name: 'Retry helper v2' }).waitFor({ timeout: 10000 })
 
   await page.keyboard.press('Control+k')
   await page.locator('input[placeholder*="Search notes"]').waitFor({ timeout: 10000 })

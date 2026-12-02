@@ -5,6 +5,7 @@ import {
   FileText,
   FolderKanban,
   FolderOpen,
+  FolderPlus,
   LayoutDashboard,
   Moon,
   RefreshCw,
@@ -49,6 +50,7 @@ export function CommandPalette(): ReactNode {
   const newTask = useStore((state) => state.newTask)
   const newSnippet = useStore((state) => state.newSnippet)
   const openWorkspace = useStore((state) => state.openWorkspace)
+  const createWorkspace = useStore((state) => state.createWorkspace)
   const refresh = useStore((state) => state.refresh)
   const toggleTheme = useStore((state) => state.toggleTheme)
   const setView = useStore((state) => state.setView)
@@ -109,9 +111,16 @@ export function CommandPalette(): ReactNode {
         run: () => toggleTheme()
       },
       { key: 'open', label: 'Open another workspace', sub: '', icon: FolderOpen, run: () => void openWorkspace() },
+      {
+        key: 'create-workspace',
+        label: 'Create a new workspace',
+        sub: 'Starter folders and welcome note',
+        icon: FolderPlus,
+        run: () => void createWorkspace()
+      },
       { key: 'refresh', label: 'Rescan workspace files', sub: '', icon: RefreshCw, run: () => void refresh() }
     ],
-    [newNote, newTask, newSnippet, setQuickCaptureOpen, saveCurrent, setView, toggleTheme, openWorkspace, refresh]
+    [newNote, newTask, newSnippet, setQuickCaptureOpen, saveCurrent, setView, toggleTheme, openWorkspace, createWorkspace, refresh]
   )
 
   const items: Item[] = useMemo(() => {

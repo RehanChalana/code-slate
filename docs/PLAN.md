@@ -34,7 +34,7 @@ Success meant a reviewer could, in under ten minutes:
 
 | Area | Implementation |
 | --- | --- |
-| Workspace | Folder picker, recent workspaces, recursive scan, nested tree, create/rename/delete |
+| Workspace | Starter workspace creation, folder picker, recent workspaces, recursive scan, nested tree, create/rename/delete |
 | Editor | CodeMirror 6, Markdown language support, line numbers, history, line wrapping |
 | Preview | `react-markdown` + `remark-gfm` + `rehype-highlight`; split/edit/preview modes |
 | Saving | Explicit save + 1.2 s debounced autosave; atomic temp-file + rename writes |
@@ -42,9 +42,9 @@ Success meant a reviewer could, in under ten minutes:
 | Metadata | YAML frontmatter via `gray-matter`; title/tags/type/status/priority/due/project |
 | Linking | `[[Target]]` and `[[Target|alias]]`; backlinks computed across the workspace |
 | Search | Weighted title/body/tag/project search; command palette with actions and recents |
-| Tasks | Task files, four statuses, priorities, due dates, project filter, native HTML5 drag-and-drop |
+| Tasks | Task files with a form-based editor, four statuses, priorities, due dates, project filter, native HTML5 drag-and-drop; source files hidden from the explorer |
 | Projects | `project.md` convention, project cards, task counts, project inference from paths |
-| Snippets | Language/tag metadata, code extraction, syntax highlight, copy to clipboard |
+| Snippets | Form-based editor for language, tags, description, and code; syntax highlight; copy to clipboard; source files hidden from the explorer |
 | Dashboard | Counts, recent files, due-soon tasks, projects |
 | Capture | Quick capture into `Inbox/` as note or task |
 | Filesystem | Recursive `fs.watch`, 250 ms debounce, 900 ms self-write suppression, rescan |
@@ -143,8 +143,9 @@ Task statuses are normalized (`doing` → `in-progress`, `completed` → `done`,
 
 ### Automated
 
-- **Unit** (`npm test`, Vitest): 8 tests covering indexing/type inference, search, backlinks, task status updates preserving body and unknown keys, conflict detection, normal saves, create/delete, and path containment.
-- **End-to-end** (`npm run test:e2e`, Playwright + Electron): 15 checks against a temporary workspace:
+- **Unit** (`npm test`, Vitest): 12 tests covering indexing/type inference, search, backlinks, task status updates, structured task/snippet updates preserving body and unknown keys, starter workspace creation, conflict detection, normal saves, create/delete, and path containment.
+- **End-to-end** (`npm run test:e2e`, Playwright + Electron): 28 checks against a temporary workspace:
+  - the explorer hides task and snippet source files;
   - open a recent workspace and render the dashboard;
   - open a note from the explorer;
   - render and follow wiki links;
@@ -152,6 +153,8 @@ Task statuses are normalized (`doing` → `in-progress`, `completed` → `done`,
   - external write raises the conflict banner;
   - "Keep mine" writes local content and replaces external content;
   - Kanban drag-and-drop updates `status` on disk;
+  - the structured task editor persists title, priority, status, and body;
+  - the structured snippet editor extracts and persists code and metadata;
   - command palette searches the workspace;
   - navigation back to the dashboard;
   - no renderer console errors.
@@ -175,11 +178,11 @@ The smoke test also generates `docs/screenshot-dashboard.png`, `docs/screenshot-
 ### Results
 
 - `npm run typecheck`: pass
-- `npm test`: 8/8 pass
-- `npm run test:e2e`: 15/15 pass
+- `npm test`: 12/12 pass
+- `npm run test:e2e`: 28/28 pass
 - `npm run build`: pass
 - `npm run package:linux`: pass; `release/Code Slate-0.1.0-x86_64.AppImage` (~121 MB)
-- AppImage smoke test (`CODE_SLATE_EXECUTABLE=... APPIMAGE_EXTRACT_AND_RUN=1`): 15/15 pass
+- AppImage smoke test (`CODE_SLATE_EXECUTABLE=... APPIMAGE_EXTRACT_AND_RUN=1`): 28/28 pass
 - `electron-builder --win dir`: pass; portable zip (~153 MB)
 - `electron-builder --win nsis`: blocked at installer generation because Wine is not installed; the unpacked Windows build itself succeeded
 
@@ -197,6 +200,7 @@ The smoke test also generates `docs/screenshot-dashboard.png`, `docs/screenshot-
 
 ## 8. Known limitations
 
+- Task and snippet files are deliberately not editable in the explorer; their dedicated editors are the supported path.
 - Plain-text search only: no ranking beyond simple term weights, no fuzzy matching.
 - No tag management UI; tags are edited in frontmatter.
 - No rename-on-wiki-link update; links are matched by file name or title at read time.

@@ -19,13 +19,13 @@ Developer knowledge gets scattered across note apps, README files, snippet manag
 
 | Area | What works |
 | --- | --- |
-| Workspace | Open any folder, recent workspaces, nested explorer, create/rename/delete files and folders |
+| Workspace | Create a starter workspace, open any folder, recent workspaces, nested explorer, create/rename/delete files and folders |
 | Editing | CodeMirror 6 editor, live split preview, autosave, `Ctrl/Cmd+S`, GFM tables and task lists |
 | Markdown | YAML frontmatter, fenced code highlighting, wiki links `[[Target]]`, backlinks |
 | Search | Full-text search across titles, bodies, tags, and projects; `Ctrl/Cmd+K` command palette |
-| Tasks | Markdown task files with status, priority, due date, project, tags; Kanban board with drag-and-drop |
+| Tasks | Form-based task editor with status, priority, due date, project, tags; Kanban board with drag-and-drop; source files hidden from the explorer |
 | Projects | `project.md` pages, project filter on the board, task counts on the dashboard |
-| Snippets | Language + tag metadata, code extraction, one-click copy |
+| Snippets | Form-based snippet editor with language, tags, description, and code; one-click copy; source files hidden from the explorer |
 | Dashboard | Recent documents, open/done counts, due-soon list, projects |
 | Capture | Quick capture to `Inbox/` as a note or task (`Ctrl/Cmd+Shift+N`) |
 | Filesystem | Recursive watcher, external-change reload, save-conflict detection with SHA-256 |
@@ -44,6 +44,8 @@ Git panel, sync/collaboration, plugins, AI features, encryption, attachment uplo
 ## Workspace format
 
 A workspace is just a directory of Markdown files. Type is inferred from frontmatter and folder conventions, so existing notes need no migration.
+
+Notes and project pages open directly in the Markdown editor. **Task and snippet files are intentionally hidden from the explorer**: Code Slate presents dedicated form-based editors and writes the Markdown for you, while the files stay readable and portable on disk.
 
 ```text
 my-workspace/
@@ -149,7 +151,7 @@ npm run dev
 npm start
 ```
 
-On first launch, choose **Try the demo** to create a sample workspace in your Documents folder, or **Open workspace** and pick any folder of Markdown files.
+On first launch, choose **Create workspace** to initialize a new folder with starter directories and a welcome note, **Open workspace** to pick an existing folder of Markdown files, or **Try the demo** for a populated sample workspace in your Documents folder.
 
 ## Scripts
 
@@ -167,12 +169,12 @@ On first launch, choose **Try the demo** to create a sample workspace in your Do
 
 ## Testing
 
-- `tests/unit/workspace.test.ts` covers indexing and type inference, search, backlinks, task status updates with frontmatter preservation, save conflicts, normal saves, create/delete, and path containment.
-- `tests/e2e/smoke.mjs` launches the real Electron app against a temporary workspace and verifies: opening a recent workspace, dashboard stats, note editing, `Ctrl+S`, wiki-link navigation, conflict detection, "Keep mine", Kanban drag-and-drop writing to disk, command palette search, and a clean renderer console.
+- `tests/unit/workspace.test.ts` covers indexing and type inference, search, backlinks, task status updates, structured task/snippet updates with frontmatter preservation, starter workspace creation, save conflicts, normal saves, create/delete, and path containment.
+- `tests/e2e/smoke.mjs` launches the real Electron app against a temporary workspace and verifies: explorer hiding of task/snippet source files, opening a recent workspace, dashboard stats, note editing, `Ctrl+S`, wiki-link navigation, conflict detection, "Keep mine", Kanban drag-and-drop writing to disk, structured task and snippet editing, command palette search, and a clean renderer console.
 
 ```bash
-npm test          # 8 unit tests
-npm run test:e2e  # 15 end-to-end checks
+npm test          # 12 unit tests
+npm run test:e2e  # 28 end-to-end checks
 ```
 
 The smoke test writes temporary workspaces under `/tmp/opencode` and deletes them afterwards. It also refreshes the screenshots in `docs/`.

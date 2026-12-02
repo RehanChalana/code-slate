@@ -1,10 +1,11 @@
-import { FileText, FolderOpen, Search, Sparkles, Terminal } from 'lucide-react'
+import { FileText, FolderOpen, FolderPlus, Search, Sparkles, Terminal } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useStore } from '@/store'
 import { Button } from './ui'
 
 export function Welcome(): ReactNode {
   const openWorkspace = useStore((state) => state.openWorkspace)
+  const createWorkspace = useStore((state) => state.createWorkspace)
   const openDemo = useStore((state) => state.openDemo)
   const openRecent = useStore((state) => state.openRecent)
   const recents = useStore((state) => state.recents)
@@ -39,6 +40,9 @@ export function Welcome(): ReactNode {
         <div className="mt-7 flex flex-wrap gap-2.5">
           <Button variant="primary" onClick={() => void openWorkspace()} disabled={loading}>
             <FolderOpen size={16} /> Open workspace
+          </Button>
+          <Button variant="subtle" onClick={() => void createWorkspace()} disabled={loading}>
+            <FolderPlus size={16} /> Create workspace
           </Button>
           <Button variant="subtle" onClick={() => void openDemo()} disabled={loading}>
             <Sparkles size={16} /> Try the demo

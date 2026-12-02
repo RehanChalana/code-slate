@@ -33,6 +33,25 @@ export interface WorkspaceSnapshot {
 export interface DocContent {
   meta: DocMeta
   content: string
+  body: string
+}
+
+export interface TaskInput {
+  title: string
+  status: TaskStatus
+  priority: Priority
+  due?: string
+  project?: string
+  tags: string[]
+  body: string
+}
+
+export interface SnippetInput {
+  title: string
+  language: string
+  tags: string[]
+  description: string
+  code: string
 }
 
 export interface SaveResult {
@@ -59,6 +78,7 @@ export interface FsEvent {
 
 export interface CodeSlateAPI {
   pickWorkspace(): Promise<WorkspaceSnapshot | null>
+  createWorkspace(): Promise<WorkspaceSnapshot | null>
   openWorkspace(root: string): Promise<WorkspaceSnapshot>
   openDemo(): Promise<WorkspaceSnapshot>
   getRecent(): Promise<string[]>
@@ -75,6 +95,8 @@ export interface CodeSlateAPI {
   renamePath(from: string, to: string): Promise<void>
   deletePath(path: string): Promise<void>
   updateTaskStatus(path: string, status: TaskStatus): Promise<DocMeta>
+  updateTask(path: string, input: TaskInput): Promise<DocMeta>
+  updateSnippet(path: string, input: SnippetInput): Promise<DocMeta>
   search(query: string): Promise<SearchHit[]>
   backlinks(path: string): Promise<DocMeta[]>
   openInShell(path: string): Promise<void>
