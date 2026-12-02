@@ -143,8 +143,8 @@ Task statuses are normalized (`doing` → `in-progress`, `completed` → `done`,
 
 ### Automated
 
-- **Unit** (`npm test`, Vitest): 12 tests covering indexing/type inference, search, backlinks, task status updates, structured task/snippet updates preserving body and unknown keys, starter workspace creation, conflict detection, normal saves, create/delete, and path containment.
-- **End-to-end** (`npm run test:e2e`, Playwright + Electron): 28 checks against a temporary workspace:
+- **Unit** (`npm test`, Vitest): 15 tests covering indexing/type inference, search, backlinks, task status updates, structured task/snippet updates preserving body and unknown keys, starter workspace creation, conflict detection, normal saves, create/delete, and path containment.
+- **End-to-end** (`npm run test:e2e`, Playwright + Electron): 30 checks against a temporary workspace:
   - the explorer hides task and snippet source files;
   - open a recent workspace and render the dashboard;
   - open a note from the explorer;
@@ -157,7 +157,7 @@ Task statuses are normalized (`doing` → `in-progress`, `completed` → `done`,
   - the structured snippet editor extracts and persists code and metadata;
   - command palette searches the workspace;
   - navigation back to the dashboard;
-  - no renderer console errors.
+  - no renderer console errors; and the preview renders frontmatter as a metadata card rather than body text.
 
 The smoke test also generates `docs/screenshot-dashboard.png`, `docs/screenshot-tasks.png`, and `docs/screenshot-palette.png`. It can target the packaged app with `CODE_SLATE_EXECUTABLE=...`.
 
@@ -178,11 +178,11 @@ The smoke test also generates `docs/screenshot-dashboard.png`, `docs/screenshot-
 ### Results
 
 - `npm run typecheck`: pass
-- `npm test`: 12/12 pass
-- `npm run test:e2e`: 28/28 pass
+- `npm test`: 15/15 pass
+- `npm run test:e2e`: 30/30 pass
 - `npm run build`: pass
 - `npm run package:linux`: pass; `release/Code Slate-0.1.0-x86_64.AppImage` (~121 MB)
-- AppImage smoke test (`CODE_SLATE_EXECUTABLE=... APPIMAGE_EXTRACT_AND_RUN=1`): 28/28 pass
+- AppImage smoke test (`CODE_SLATE_EXECUTABLE=... APPIMAGE_EXTRACT_AND_RUN=1`): 30/30 pass
 - `electron-builder --win dir`: pass; portable zip (~153 MB)
 - `electron-builder --win nsis`: blocked at installer generation because Wine is not installed; the unpacked Windows build itself succeeded
 

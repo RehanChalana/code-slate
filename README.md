@@ -170,11 +170,11 @@ On first launch, choose **Create workspace** to initialize a new folder with sta
 ## Testing
 
 - `tests/unit/workspace.test.ts` covers indexing and type inference, search, backlinks, task status updates, structured task/snippet updates with frontmatter preservation, starter workspace creation, save conflicts, normal saves, create/delete, and path containment.
-- `tests/e2e/smoke.mjs` launches the real Electron app against a temporary workspace and verifies: explorer hiding of task/snippet source files, opening a recent workspace, dashboard stats, note editing, `Ctrl+S`, wiki-link navigation, conflict detection, "Keep mine", Kanban drag-and-drop writing to disk, structured task and snippet editing, command palette search, and a clean renderer console.
+- `tests/e2e/smoke.mjs` launches the real Electron app against a temporary workspace and verifies: explorer hiding of task/snippet source files, opening a recent workspace, dashboard stats, note editing, `Ctrl+S`, wiki-link navigation, frontmatter rendered as a metadata card, conflict detection, "Keep mine", Kanban drag-and-drop writing to disk, structured task and snippet editing, command palette search, and a clean renderer console.
 
 ```bash
-npm test          # 12 unit tests
-npm run test:e2e  # 28 end-to-end checks
+npm test          # 15 unit tests
+npm run test:e2e  # 30 end-to-end checks
 ```
 
 The smoke test writes temporary workspaces under `/tmp/opencode` and deletes them afterwards. It also refreshes the screenshots in `docs/`.

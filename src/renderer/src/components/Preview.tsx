@@ -2,6 +2,7 @@ import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import { parseFrontmatter, type FrontmatterField } from '@/lib/frontmatter'
 
 function preprocessWikiLinks(source: string): string {
   return source.replace(
@@ -31,8 +32,74 @@ interface Props {
   onWikiLink: (target: string) => void
 }
 
+const TYPE_TONES: Record<string, string> = {
+  note: 'border-accent/30 bg-accent/10 text-accent',
+  task: 'border-warn/30 bg-warn/10 text-warn',
+  snippet: 'border-accent2/30 bg-accent2/10 text-accent2',
+  project: 'border-accent2/30 bg-accent2/10 text-accent2'
+}
+
+function MetadataCard({ fields }: { fields: FrontmatterField[] }): ReactNode {
+  const visible = fields.filter((field) =>
+    Array.isArray(field.value) ? field.value.length > 0 : field.value.trim() !== ''
+  )
+  if (visible.length === 0) return null
+
+  const typeField = fields.find((field) => field.key === 'type')
+  const type = typeof typeField?.value === 'string' && typeField.value ? typeField.value : 'note'
+  const tone = TYPE_TONES[type] ?? 'border-line bg-panel text-muted'
+
+  return (
+    <section className="mb-6 overflow-hidden rounded-lg border border-line bg-panel2/60">
+      <header className="flex items-center gap-2 border-b border-line/70 px-3.5 py-2">
+        <span className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-muted">
+          Metadata
+        </span>
+        <span className={`rounded border px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide ${tone}`}>
+          {type}
+        </span>
+        <span className="ml-auto font-mono text-[9.5px] text-muted/70">frontmatter</span>
+      </header>
+      <dl className="grid gap-x-6 gap-y-2.5 px-3.5 py-3 sm:grid-cols-2">
+        {visible.map((field) => (
+          <div key={field.key} className="flex min-w-0 items-baseline gap-2">
+            <dt className="w-20 shrink-0 text-[10px] uppercase tracking-wide text-muted">
+              {field.key.replace(/[_-]/g, ' ')}
+            </dt>
+            <dd
+              className={`min-w-0 flex-1 text-[12.5px] ${
+                field.key === 'title' ? 'font-medium text-fg' : 'text-fg/85'
+              }`}
+            >
+              {Array.isArray(field.value) ? (
+                field.key === 'tags' ? (
+                  <span className="flex flex-wrap gap-1">
+                    {field.value.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded border border-accent/25 bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  field.value.join(', ')
+                )
+              ) : (
+                field.value
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
 export function Preview({ content, currentPath, onOpenPath, onWikiLink }: Props): ReactNode {
-  const source = useMemo(() => preprocessWikiLinks(content), [content])
+  const { fields, body } = useMemo(() => parseFrontmatter(content), [content])
+  const source = useMemo(() => preprocessWikiLinks(body), [body])
   const currentDir = currentPath.includes('/')
     ? currentPath.slice(0, currentPath.lastIndexOf('/'))
     : ''
@@ -58,6 +125,7 @@ export function Preview({ content, currentPath, onOpenPath, onWikiLink }: Props)
 
   return (
     <div className="md px-7 py-5">
+      <MetadataCard fields={fields} />
       <Markdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[[rehypeHighlight, { detect: false, ignoreMissing: true }]]}

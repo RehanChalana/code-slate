@@ -198,6 +198,14 @@ async function main() {
   await page.locator('.cm-content').waitFor({ timeout: 10000 })
   check(true, 'opened a note from the explorer')
 
+  const metaCard = page.locator('.md section').filter({ hasText: 'Metadata' })
+  await metaCard.waitFor({ timeout: 10000 })
+  check((await metaCard.count()) > 0, 'preview renders frontmatter as a metadata card')
+  check(
+    !(await page.locator('.md').innerText()).includes('type: note'),
+    'preview does not print raw frontmatter as body text'
+  )
+
   const wiki = page.locator('.md a', { hasText: 'Beta' })
   await wiki.waitFor({ timeout: 10000 })
   check(await wiki.count() > 0, 'markdown preview renders wiki links')
