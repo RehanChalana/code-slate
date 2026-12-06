@@ -57,13 +57,18 @@ export function SnippetDialog(): ReactNode {
 
   const [form, setForm] = useState<SnippetForm>(emptyForm)
   const [loading, setLoading] = useState(false)
+  const [loadedPath, setLoadedPath] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!path) return
+    if (!path) {
+      setLoadedPath(null)
+      return
+    }
     let alive = true
     setLoading(true)
+    setLoadedPath(null)
     setSaving(false)
     setError(null)
     void window.api
@@ -78,6 +83,7 @@ export function SnippetDialog(): ReactNode {
           description: body.description,
           code: body.code
         })
+        setLoadedPath(path)
         setLoading(false)
       })
       .catch(() => {
@@ -125,9 +131,7 @@ export function SnippetDialog(): ReactNode {
           </header>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            {loading ? (
-              <div className="py-12 text-center text-xs text-muted">Loading snippet…</div>
-            ) : (
+            {loadedPath === path ? (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-[1fr_190px]">
                   <div>
@@ -231,7 +235,9 @@ export function SnippetDialog(): ReactNode {
                   </p>
                 </div>
               </div>
-            )}
+            ) : !error ? (
+              <div className="py-12 text-center text-xs text-muted">Loading snippet…</div>
+            ) : null}
 
             {error ? <p className="mt-3 text-xs text-danger">{error}</p> : null}
           </div>

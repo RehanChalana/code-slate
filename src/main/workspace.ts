@@ -1,6 +1,6 @@
 import { promises as fs, type FSWatcher, watch } from 'node:fs'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import matter from 'gray-matter'
 import type {
   DocMeta,
@@ -13,6 +13,7 @@ import type {
   SnippetInput,
   TaskInput,
   TaskStatus,
+  TrashItem,
   TreeNode,
   WorkspaceSnapshot
 } from '../shared/types'
@@ -170,6 +171,43 @@ function docBody(raw: string): string {
   }
 }
 
+function mimeForPath(path: string): string {
+  switch (extname(path).toLowerCase()) {
+    case '.png':
+      return 'image/png'
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg'
+    case '.gif':
+      return 'image/gif'
+    case '.webp':
+      return 'image/webp'
+    case '.svg':
+      return 'image/svg+xml'
+    case '.avif':
+      return 'image/avif'
+    case '.bmp':
+      return 'image/bmp'
+    case '.pdf':
+      return 'application/pdf'
+    default:
+      return 'application/octet-stream'
+  }
+}
+
+function filenameFromTitle(value: string): string {
+  const base = value
+    .replace(/\.(md|markdown)$/i, '')
+    .replace(/[\\/:*?"<>|()\u0000-\u001f]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[.\-\s]+|[.\-\s]+$/g, '')
+    .toLowerCase()
+    .slice(0, 80)
+    .replace(/[.\-]+$/g, '')
+  return base || 'untitled'
+}
+
 function snippetAround(raw: string, term: string): string {
   const flat = raw.replace(/\s+/g, ' ').trim()
   const index = flat.toLowerCase().indexOf(term.toLowerCase())
@@ -300,6 +338,18 @@ export class Workspace {
     }
   }
 
+  /**
+   * Refresh the in-memory index after a tool such as Git has changed files
+   * outside the normal save path. Suppresses the watcher echo and tells the
+   * renderer to reload the open document if necessary.
+   */
+  async refreshAfterExternalWrite(): Promise<void> {
+    if (!this.root) return
+    this.suppressWrites()
+    await this.scan()
+    this.emit({ kind: 'rescan' })
+  }
+
   async scan(): Promise<WorkspaceSnapshot> {
     if (!this.root) throw new Error('No workspace is open')
     const tree: TreeNode[] = []
@@ -398,13 +448,85 @@ export class Workspace {
     await this.scan()
   }
 
-  async deletePath(rel: string): Promise<void> {
+  private trashDir(): string {
+    return join(this.root, '.codeslate', 'trash')
+  }
+
+  async deletePath(rel: string): Promise<TrashItem> {
+    if (rel === '.codeslate' || rel.startsWith('.codeslate/')) {
+      throw new Error('App metadata cannot be deleted')
+    }
     const absPath = this.abs(rel)
     const stat = await fs.stat(absPath)
-    if (stat.isDirectory()) await fs.rm(absPath, { recursive: true, force: true })
-    else await fs.unlink(absPath)
+    const id = randomUUID()
+    const entry = join(this.trashDir(), id)
+    await fs.mkdir(entry, { recursive: true })
+    await fs.rename(absPath, join(entry, 'payload'))
+    const item: TrashItem = {
+      id,
+      originalPath: toPosix(rel),
+      name: basename(rel),
+      kind: stat.isDirectory() ? 'dir' : 'file',
+      deletedAt: new Date().toISOString()
+    }
+    await fs.writeFile(join(entry, 'meta.json'), `${JSON.stringify(item, null, 2)}\n`, 'utf8')
     this.suppressWrites()
     await this.scan()
+    return item
+  }
+
+  async listTrash(): Promise<TrashItem[]> {
+    if (!this.root) return []
+    let entries
+    try {
+      entries = await fs.readdir(this.trashDir(), { withFileTypes: true })
+    } catch {
+      return []
+    }
+    const items: TrashItem[] = []
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      try {
+        const raw = await fs.readFile(join(this.trashDir(), entry.name, 'meta.json'), 'utf8')
+        const item = JSON.parse(raw) as TrashItem
+        if (!item?.id || !item.originalPath || !item.deletedAt) continue
+        await fs.access(join(this.trashDir(), entry.name, 'payload'))
+        items.push(item)
+      } catch {
+        // Ignore incomplete or corrupt trash entries.
+      }
+    }
+    return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt))
+  }
+
+  async restoreTrash(id: string): Promise<{ path: string }> {
+    const entry = join(this.trashDir(), id)
+    const meta = JSON.parse(await fs.readFile(join(entry, 'meta.json'), 'utf8')) as TrashItem
+    if (!meta?.originalPath) throw new Error('Trash entry is invalid')
+
+    const dir = dirname(meta.originalPath)
+    const ext = extname(meta.originalPath)
+    const base = basename(meta.originalPath, ext)
+    const prefix = dir && dir !== '.' ? `${toPosix(dir)}/` : ''
+    let target = meta.originalPath
+    let index = 1
+    while (await this.fileExists(target)) {
+      const suffix = index === 1 ? '-restored' : `-restored-${index}`
+      target = `${prefix}${base}${suffix}${ext}`
+      index += 1
+    }
+
+    await fs.mkdir(dirname(this.abs(target)), { recursive: true })
+    await fs.rename(join(entry, 'payload'), this.abs(target))
+    await fs.rm(entry, { recursive: true, force: true })
+    this.suppressWrites()
+    await this.scan()
+    return { path: target }
+  }
+
+  async emptyTrash(): Promise<void> {
+    if (!this.root) return
+    await fs.rm(this.trashDir(), { recursive: true, force: true })
   }
 
   async updateTaskStatus(rel: string, status: TaskStatus): Promise<DocMeta> {
@@ -479,6 +601,167 @@ export class Workspace {
     this.raw.set(rel, next)
     this.cache.set(rel, { mtimeMs: stat.mtimeMs, size: stat.size, meta })
     return meta
+  }
+
+  private async fileExists(rel: string): Promise<boolean> {
+    try {
+      await fs.access(this.abs(rel))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Update a document's title and keep its filename in sync. Project pages stay
+   * at `project.md` because that filename is part of the workspace convention.
+   */
+  async renameDocTitle(rel: string, rawTitle: string): Promise<DocContent> {
+    const title = rawTitle.replace(/\s+/g, ' ').trim()
+    if (!title) throw new Error('Title cannot be empty')
+
+    const absPath = this.abs(rel)
+    const raw = await fs.readFile(absPath, 'utf8')
+    let data: Record<string, unknown> = {}
+    let body = raw
+    try {
+      const parsed = matter(raw)
+      data = { ...(parsed.data as Record<string, unknown>) }
+      body = parsed.content
+    } catch {
+      // Malformed frontmatter is treated as a plain body.
+    }
+
+    const previousTitle = asString(data.title) ?? firstHeading(body)
+    const heading = /^(#\s+)(.+?)\s*$/m.exec(body)
+    if (
+      heading &&
+      previousTitle &&
+      heading[2].trim().toLowerCase() === previousTitle.toLowerCase()
+    ) {
+      body = body.replace(/^(#\s+)(.+?)\s*$/m, `$1${title}`)
+    }
+    data.title = title
+    const next = matter.stringify(body, data)
+    await writeAtomic(absPath, next)
+
+    let newRel = rel
+    if (basename(rel).toLowerCase() !== 'project.md') {
+      const dir = dirname(rel)
+      const prefix = dir && dir !== '.' ? `${toPosix(dir)}/` : ''
+      const ext = extname(rel) || '.md'
+      const base = filenameFromTitle(title)
+      newRel = `${prefix}${base}${ext}`
+      const caseOnly =
+        (process.platform === 'win32' || process.platform === 'darwin') &&
+        newRel.toLowerCase() === rel.toLowerCase()
+      let index = 1
+      while (newRel !== rel && !caseOnly && (await this.fileExists(newRel))) {
+        index += 1
+        newRel = `${prefix}${base}-${index}${ext}`
+      }
+    }
+
+    if (newRel !== rel) {
+      await fs.mkdir(dirname(this.abs(newRel)), { recursive: true })
+      await fs.rename(absPath, this.abs(newRel))
+    }
+    this.suppressWrites()
+
+    const stat = await fs.stat(this.abs(newRel))
+    const meta = parseDoc(newRel, next, stat.mtimeMs)
+    this.docs.delete(rel)
+    this.raw.delete(rel)
+    this.cache.delete(rel)
+    this.docs.set(newRel, meta)
+    this.raw.set(newRel, next)
+    this.cache.set(newRel, { mtimeMs: stat.mtimeMs, size: stat.size, meta })
+    return { meta, content: next, body: docBody(next) }
+  }
+
+  private async attachmentTarget(
+    originalName: string
+  ): Promise<{ rel: string; name: string }> {
+    const ext = extname(originalName)
+    const stem =
+      basename(originalName, ext)
+        .replace(/[\\/:*?"<>|()\u0000-\u001f]+/g, '-')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^[.\-\s]+|[.\-\s]+$/g, '')
+        .slice(0, 80) || 'attachment'
+
+    let name = `${stem}${ext}`
+    let index = 1
+    while (await this.fileExists(`Attachments/${name}`)) {
+      index += 1
+      name = `${stem}-${index}${ext}`
+    }
+    return { rel: `Attachments/${name}`, name }
+  }
+
+  async createFromTemplate(
+    templateRel: string,
+    targetRel: string,
+    title: string
+  ): Promise<DocMeta> {
+    const raw = await fs.readFile(this.abs(templateRel), 'utf8')
+    let data: Record<string, unknown> = {}
+    let body = raw
+    try {
+      const parsed = matter(raw)
+      data = { ...(parsed.data as Record<string, unknown>) }
+      body = parsed.content
+    } catch {
+      // Malformed template frontmatter is treated as a plain body.
+    }
+
+    const cleanTitle = title.replace(/\s+/g, ' ').trim() || 'Untitled'
+    const now = new Date()
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`
+    const time = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`
+    data.title = cleanTitle
+    body = body
+      .replace(/\{\{date\}\}/g, date)
+      .replace(/\{\{time\}\}/g, time)
+      .replace(/\{\{title\}\}/g, cleanTitle)
+    return this.createDoc(targetRel, matter.stringify(body, data))
+  }
+
+  async importAttachment(sourcePath: string): Promise<{ path: string; name: string }> {
+    if (!this.root) throw new Error('No workspace is open')
+    const stat = await fs.stat(sourcePath)
+    if (!stat.isFile()) throw new Error('Only files can be attached')
+
+    const target = await this.attachmentTarget(basename(sourcePath))
+    const abs = this.abs(target.rel)
+    await fs.mkdir(dirname(abs), { recursive: true })
+    await fs.copyFile(sourcePath, abs)
+    this.suppressWrites()
+    return { path: target.rel, name: target.name }
+  }
+
+  async importAttachmentBytes(
+    originalName: string,
+    data: Uint8Array
+  ): Promise<{ path: string; name: string }> {
+    if (!this.root) throw new Error('No workspace is open')
+    const target = await this.attachmentTarget(originalName)
+    const abs = this.abs(target.rel)
+    await fs.mkdir(dirname(abs), { recursive: true })
+    await fs.writeFile(abs, data)
+    this.suppressWrites()
+    return { path: target.rel, name: target.name }
+  }
+
+  async readAssetDataUrl(rel: string): Promise<string> {
+    if (!this.root) throw new Error('No workspace is open')
+    const data = await fs.readFile(this.abs(rel))
+    return `data:${mimeForPath(rel)};base64,${data.toString('base64')}`
   }
 
   search(query: string): SearchHit[] {

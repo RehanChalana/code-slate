@@ -1,6 +1,8 @@
 import { FolderOpen, FolderPlus, Info, Keyboard, Moon, RefreshCw, Sun } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useStore } from '@/store'
+import { EDITOR_FONT_SIZES, useStore, ZOOM_LEVELS } from '@/store'
+import { SyncSettings } from './SyncSettings'
+import { TrashSettings } from './TrashSettings'
 import { Button, Kbd } from './ui'
 
 const shortcuts: { keys: string; label: string }[] = [
@@ -18,6 +20,10 @@ export function SettingsView(): ReactNode {
   const docs = useStore((state) => state.docs)
   const theme = useStore((state) => state.theme)
   const toggleTheme = useStore((state) => state.toggleTheme)
+  const zoom = useStore((state) => state.zoom)
+  const editorFontSize = useStore((state) => state.editorFontSize)
+  const setZoom = useStore((state) => state.setZoom)
+  const setEditorFontSize = useStore((state) => state.setEditorFontSize)
   const openWorkspace = useStore((state) => state.openWorkspace)
   const createWorkspace = useStore((state) => state.createWorkspace)
   const refresh = useStore((state) => state.refresh)
@@ -31,7 +37,9 @@ export function SettingsView(): ReactNode {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-8 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="mt-1 text-sm text-muted">Workspace, appearance, and keyboard shortcuts.</p>
+        <p className="mt-1 text-sm text-muted">
+          Workspace, GitHub backup, appearance, and keyboard shortcuts.
+        </p>
 
         <section className="mt-6 rounded-lg border border-line bg-panel">
           <header className="border-b border-line px-4 py-2.5">
@@ -77,6 +85,10 @@ export function SettingsView(): ReactNode {
           </div>
         </section>
 
+        <TrashSettings />
+
+        <SyncSettings />
+
         <section className="mt-4 rounded-lg border border-line bg-panel">
           <header className="border-b border-line px-4 py-2.5">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Appearance</h2>
@@ -92,6 +104,56 @@ export function SettingsView(): ReactNode {
             <Button variant="subtle" size="sm" onClick={toggleTheme}>
               Switch to {theme === 'dark' ? 'light' : 'dark'}
             </Button>
+          </div>
+
+          <div className="border-t border-line/70 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-sm">Display scale</div>
+                <div className="text-[11px] text-muted">
+                  Scales the whole interface, including the editor and preview.
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center rounded-md border border-line p-0.5">
+                {ZOOM_LEVELS.map((level) => (
+                  <button
+                    key={level}
+                    onClick={() => setZoom(level)}
+                    aria-pressed={zoom === level}
+                    className={
+                      zoom === level
+                        ? 'h-7 rounded bg-panel2 px-2 text-[11px] font-medium text-fg'
+                        : 'h-7 rounded px-2 text-[11px] text-muted hover:text-fg'
+                    }
+                  >
+                    {Math.round(level * 100)}%
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-sm">Editor font size</div>
+                <div className="text-[11px] text-muted">
+                  Only affects the Markdown source editor. Use Display scale for the preview.
+                </div>
+              </div>
+              <select
+                id="editor-font"
+                value={editorFontSize}
+                onChange={(event) => setEditorFontSize(Number(event.target.value))}
+                className="h-8 rounded-md border border-line bg-bg px-2 text-xs text-fg outline-none focus:border-accent"
+              >
+                {EDITOR_FONT_SIZES.map((size) => (
+                  <option key={size} value={size}>
+                    {size}px
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="mt-3 text-[10px] text-muted">
+              Shortcuts: <Kbd>Ctrl/Cmd +</Kbd> <Kbd>Ctrl/Cmd -</Kbd> <Kbd>Ctrl/Cmd 0</Kbd>
+            </div>
           </div>
         </section>
 
@@ -121,8 +183,9 @@ export function SettingsView(): ReactNode {
               Markdown-native workspace for developers.
             </p>
             <p>
-              Built with Electron, React, CodeMirror 6, and Tailwind. No database, no account, no
-              sync. Frontmatter is YAML; everything else is plain Markdown.
+              Built with Electron, React, CodeMirror 6, and Tailwind. No database and no Code Slate
+              account. Optional GitHub backup uses a token you control. Frontmatter is YAML;
+              everything else is plain Markdown.
             </p>
           </div>
         </section>

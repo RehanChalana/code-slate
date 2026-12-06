@@ -22,7 +22,20 @@ export function Toasts(): ReactNode {
           ) : (
             <Info size={16} className="mt-0.5 shrink-0 text-accent" />
           )}
-          <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
+          <span className="min-w-0 flex-1 leading-snug">
+            {toast.message}
+            {toast.action ? (
+              <button
+                onClick={() => {
+                  toast.action?.run()
+                  dismiss(toast.id)
+                }}
+                className="ml-2 rounded border border-line px-1.5 py-0.5 text-[11px] font-medium text-accent hover:border-accent/50"
+              >
+                {toast.action.label}
+              </button>
+            ) : null}
+          </span>
           <button
             onClick={() => dismiss(toast.id)}
             className="mt-0.5 text-muted hover:text-fg"

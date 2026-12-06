@@ -243,6 +243,112 @@ describe('Workspace', () => {
     expect(config.name).toBe('Starter Workspace')
   })
 
+  it('renames a note title and keeps the filename in sync', async () => {
+    const result = await workspace.renameDocTitle('Notes/Welcome.md', 'Start Here')
+
+    expect(result.meta.path).toBe('Notes/start-here.md')
+    expect(result.meta.title).toBe('Start Here')
+    expect(result.content).toContain('title: Start Here')
+    expect(result.body).toContain('# Start Here')
+    await expect(fs.access(join(root, 'Notes/Welcome.md'))).rejects.toThrow()
+    expect(await fs.readFile(join(root, 'Notes/start-here.md'), 'utf8')).toContain('Start Here')
+  })
+
+  it('adds a suffix when the title filename already exists', async () => {
+    await write(root, 'Notes/start-here.md', '# Existing\n')
+    const result = await workspace.renameDocTitle('Notes/Welcome.md', 'Start Here')
+    expect(result.meta.path).toBe('Notes/start-here-2.md')
+    expect(await fs.readFile(join(root, 'Notes/start-here.md'), 'utf8')).toContain('Existing')
+  })
+
+  it('keeps project.md at its conventional filename', async () => {
+    const result = await workspace.renameDocTitle(
+      'Projects/Octoman/project.md',
+      'Octoman Reloaded'
+    )
+    expect(result.meta.path).toBe('Projects/Octoman/project.md')
+    expect(result.meta.title).toBe('Octoman Reloaded')
+    expect(result.body).toContain('# Octoman Reloaded')
+  })
+
+  it('adds frontmatter when renaming a plain Markdown note', async () => {
+    await write(root, 'Inbox/Idea.md', '# Idea\n\nSome body.\n')
+    const result = await workspace.renameDocTitle('Inbox/Idea.md', 'Better Idea')
+    expect(result.meta.path).toBe('Inbox/better-idea.md')
+    expect(result.content).toContain('title: Better Idea')
+    expect(result.body).toContain('# Better Idea')
+    expect(result.body).toContain('Some body.')
+  })
+
+  it('imports dropped attachments with safe, unique names', async () => {
+    const sourceDir = await fs.mkdtemp(join(tmpdir(), 'codeslate-attachment-'))
+    const source = join(sourceDir, 'My Photo.png')
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47])
+    await fs.writeFile(source, bytes)
+
+    const first = await workspace.importAttachment(source)
+    expect(first.path).toBe('Attachments/My-Photo.png')
+    expect(await fs.readFile(join(root, first.path))).toEqual(bytes)
+
+    const second = await workspace.importAttachment(source)
+    expect(second.path).toBe('Attachments/My-Photo-2.png')
+
+    await fs.rm(sourceDir, { recursive: true, force: true })
+  })
+
+  it('creates notes from templates with placeholder expansion', async () => {
+    await write(
+      root,
+      'Templates/Daily note.md',
+      '---\ntype: note\ntitle: Daily note\ntags:\n  - daily\n---\n\n# {{date}}\n\nCreated {{title}} at {{time}}.\n'
+    )
+    const meta = await workspace.createFromTemplate(
+      'Templates/Daily note.md',
+      'Daily/2026-12-06.md',
+      '2026-12-06'
+    )
+    expect(meta.title).toBe('2026-12-06')
+    expect(meta.tags).toContain('daily')
+    const doc = await workspace.readDoc('Daily/2026-12-06.md')
+    expect(doc.content).toContain('# 2026-12-06')
+    expect(doc.content).toContain('Created 2026-12-06 at')
+    expect(doc.content).not.toContain('{{date}}')
+    expect(doc.content).not.toContain('{{title}}')
+  })
+
+  it('moves deleted files to trash and restores them', async () => {
+    const item = await workspace.deletePath('Notes/Welcome.md')
+    expect(item.originalPath).toBe('Notes/Welcome.md')
+    expect(workspace.snapshot().docs.some((doc) => doc.path === 'Notes/Welcome.md')).toBe(false)
+    expect((await workspace.listTrash()).map((entry) => entry.id)).toContain(item.id)
+
+    const restored = await workspace.restoreTrash(item.id)
+    expect(restored.path).toBe('Notes/Welcome.md')
+    expect(workspace.snapshot().docs.some((doc) => doc.path === 'Notes/Welcome.md')).toBe(true)
+    expect(await workspace.listTrash()).toHaveLength(0)
+  })
+
+  it('restores a trashed item beside a new file with the same name', async () => {
+    const item = await workspace.deletePath('Notes/Welcome.md')
+    await write(root, 'Notes/Welcome.md', '# Replacement\n')
+    await workspace.scan()
+    const restored = await workspace.restoreTrash(item.id)
+    expect(restored.path).toBe('Notes/Welcome-restored.md')
+    expect(await fs.readFile(join(root, 'Notes/Welcome.md'), 'utf8')).toContain('Replacement')
+  })
+
+  it('can empty the trash', async () => {
+    await workspace.deletePath('Notes/Welcome.md')
+    expect(await workspace.listTrash()).toHaveLength(1)
+    await workspace.emptyTrash()
+    expect(await workspace.listTrash()).toHaveLength(0)
+  })
+
+  it('rejects an empty title without touching the file', async () => {
+    await expect(workspace.renameDocTitle('Notes/Welcome.md', '   ')).rejects.toThrow(/empty/)
+    expect(await fs.readFile(join(root, 'Notes/Welcome.md'), 'utf8')).toContain('title: Welcome')
+  })
+
   it('rejects paths outside the workspace', async () => {
     await expect(workspace.readDoc('../outside.md')).rejects.toThrow()
   })

@@ -4,6 +4,8 @@ Status: **delivered** · Scope: solo build with OpenCode · Targets: Linux and W
 
 This document reflects what was actually built in the two-day sprint. The original ten-week product plan was cut to one coherent vertical slice so the project could be demonstrated end to end.
 
+> **Post-sprint additions:** GitHub backup is implemented with a user-supplied personal access token and a private repository, documented in [SYNC.md](SYNC.md). Display scaling, resizable/full-screen reading, inline title/file renaming, drag-and-drop images/files/URLs, clipboard image paste, trash/restore, tabs and back/forward history, tag filters, templates, daily notes, and Markdown/HTML/PDF export were also added. The cut list below reflects the original sprint scope.
+
 ## 1. Goal
 
 Ship a desktop app that proves one idea: **a developer workspace can be a folder of Markdown files, with structure added by the app rather than stored in a database.**

@@ -1,9 +1,27 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { createDemoWorkspace, createStarterWorkspace } from './demo'
+import { remoteHasCommits } from './git'
+import { parseRepoUrl, validateRepo } from './github'
+import { sync } from './sync'
 import { workspace } from './workspace'
-import type { Priority, SnippetInput, TaskInput, TaskStatus, WorkspaceSnapshot } from '../shared/types'
+import type {
+  Priority,
+  SnippetInput,
+  SyncConnectInput,
+  TaskInput,
+  TaskStatus,
+  WorkspaceSnapshot
+} from '../shared/types'
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'codeslate-asset',
+    privileges: { standard: true, secure: true, supportFetchAPI: true }
+  }
+])
 
 interface AppConfig {
   recent: string[]
@@ -26,6 +44,42 @@ async function addRecent(root: string): Promise<void> {
   config.recent = [root, ...config.recent.filter((entry) => entry !== root)].slice(0, 8)
   await fs.mkdir(app.getPath('userData'), { recursive: true })
   await fs.writeFile(configPath(), `${JSON.stringify(config, null, 2)}\n`, 'utf8')
+}
+
+function safeExportName(value: unknown): string {
+  const raw = typeof value === 'string' ? value : 'note'
+  return (
+    raw
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80) || 'note'
+  )
+}
+
+async function chooseExportPath(
+  window: BrowserWindow | null,
+  suggestedName: unknown,
+  extension: string,
+  filterName: string
+): Promise<string | null> {
+  const testDir = process.env['CODE_SLATE_EXPORT_DIR']
+  if (testDir) {
+    await fs.mkdir(testDir, { recursive: true })
+    return join(testDir, `${safeExportName(suggestedName)}.${extension}`)
+  }
+  const options = {
+    title: `Export note as ${filterName}`,
+    defaultPath: join(
+      app.getPath('documents'),
+      `${safeExportName(suggestedName)}.${extension}`
+    ),
+    filters: [{ name: filterName, extensions: [extension] }]
+  }
+  const result = window
+    ? await dialog.showSaveDialog(window, options)
+    : await dialog.showSaveDialog(options)
+  return result.canceled || !result.filePath ? null : result.filePath
 }
 
 function requireString(value: unknown, name: string): string {
@@ -57,7 +111,25 @@ const PRIORITIES: Priority[] = ['low', 'medium', 'high', 'urgent']
 async function openWorkspace(root: string): Promise<WorkspaceSnapshot> {
   const snapshot = await workspace.open(root)
   await addRecent(snapshot.root)
+  try {
+    await sync.attach(snapshot.root)
+  } catch {
+    // A backup configuration problem must never prevent the workspace from opening.
+  }
   return snapshot
+}
+
+function parseSyncInput(value: unknown): SyncConnectInput {
+  const input = record(value)
+  const repoUrl = requireString(input.repoUrl, 'repository URL')
+  const token = requireString(input.token, 'GitHub token').trim()
+  const result: SyncConnectInput = { repoUrl, token }
+  if (typeof input.autoSync === 'boolean') result.autoSync = input.autoSync
+  if (typeof input.intervalSeconds === 'number' && Number.isFinite(input.intervalSeconds)) {
+    result.intervalSeconds = input.intervalSeconds
+  }
+  if (typeof input.rememberToken === 'boolean') result.rememberToken = input.rememberToken
+  return result
 }
 
 function registerIpc(): void {
@@ -139,33 +211,118 @@ function registerIpc(): void {
       const docPath = requireString(path, 'document path')
       if (typeof content !== 'string') throw new Error('Invalid document content')
       const hash = typeof baseHash === 'string' ? baseHash : null
-      return workspace.saveDoc(docPath, content, hash, force === true)
+      const result = await workspace.saveDoc(docPath, content, hash, force === true)
+      if (result.ok) sync.notifyLocalChange()
+      return result
     }
   )
 
   ipcMain.handle('doc:create', async (_event, path: unknown, content: unknown) => {
     const docPath = requireString(path, 'document path')
     if (typeof content !== 'string') throw new Error('Invalid document content')
-    return workspace.createDoc(docPath, content)
+    const meta = await workspace.createDoc(docPath, content)
+    sync.notifyLocalChange()
+    return meta
+  })
+
+  ipcMain.handle('doc:rename-title', async (_event, path: unknown, title: unknown) => {
+    const doc = await workspace.renameDocTitle(
+      requireString(path, 'document path'),
+      requireString(title, 'title')
+    )
+    sync.notifyLocalChange()
+    return doc
+  })
+
+  ipcMain.handle(
+    'doc:create-from-template',
+    async (_event, templatePath: unknown, targetPath: unknown, title: unknown) => {
+      const meta = await workspace.createFromTemplate(
+        requireString(templatePath, 'template path'),
+        requireString(targetPath, 'target path'),
+        requireString(title, 'title')
+      )
+      sync.notifyLocalChange()
+      return meta
+    }
+  )
+
+  ipcMain.handle('attachment:import', async (_event, sourcePath: unknown) => {
+    const result = await workspace.importAttachment(
+      requireString(sourcePath, 'attachment path')
+    )
+    sync.notifyLocalChange()
+    return result
+  })
+
+  ipcMain.handle('asset:read-data-url', async (_event, path: unknown) =>
+    workspace.readAssetDataUrl(requireString(path, 'asset path'))
+  )
+
+  ipcMain.handle('attachment:import-bytes', async (_event, name: unknown, data: unknown) => {
+    const label = requireString(name, 'attachment name')
+    const bytes =
+      data instanceof ArrayBuffer
+        ? new Uint8Array(data)
+        : data instanceof Uint8Array
+          ? data
+          : null
+    if (!bytes) throw new Error('Invalid attachment data')
+    const result = await workspace.importAttachmentBytes(label, bytes)
+    sync.notifyLocalChange()
+    return result
   })
 
   ipcMain.handle('dir:create', async (_event, path: unknown) => {
     await workspace.createDir(requireString(path, 'folder path'))
+    sync.notifyLocalChange()
   })
 
   ipcMain.handle('fs:rename', async (_event, from: unknown, to: unknown) => {
     await workspace.renamePath(requireString(from, 'source path'), requireString(to, 'target path'))
+    sync.notifyLocalChange()
   })
 
   ipcMain.handle('fs:delete', async (_event, path: unknown) => {
-    await workspace.deletePath(requireString(path, 'path'))
+    const item = await workspace.deletePath(requireString(path, 'path'))
+    sync.notifyLocalChange()
+    return item
+  })
+
+  ipcMain.handle('trash:list', async () => workspace.listTrash())
+
+  ipcMain.handle('trash:restore', async (_event, id: unknown) => {
+    const result = await workspace.restoreTrash(requireString(id, 'trash id'))
+    sync.notifyLocalChange()
+    return result
+  })
+
+  ipcMain.handle('trash:empty', async (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options = {
+      type: 'warning' as const,
+      buttons: ['Cancel', 'Empty trash'],
+      defaultId: 1,
+      cancelId: 0,
+      title: 'Code Slate',
+      message: 'Empty trash?',
+      detail: 'This permanently deletes everything in the local trash. It cannot be undone.'
+    }
+    const result = window
+      ? await dialog.showMessageBox(window, options)
+      : await dialog.showMessageBox(options)
+    if (result.response !== 1) return false
+    await workspace.emptyTrash()
+    return true
   })
 
   ipcMain.handle('task:status', async (_event, path: unknown, status: unknown) => {
     const allowed: TaskStatus[] = ['backlog', 'todo', 'in-progress', 'done']
     const next = requireString(status, 'status') as TaskStatus
     if (!allowed.includes(next)) throw new Error('Invalid task status')
-    return workspace.updateTaskStatus(requireString(path, 'task path'), next)
+    const meta = await workspace.updateTaskStatus(requireString(path, 'task path'), next)
+    sync.notifyLocalChange()
+    return meta
   })
 
   ipcMain.handle('task:update', async (_event, path: unknown, fields: unknown) => {
@@ -188,7 +345,9 @@ function registerIpc(): void {
     }
     const project = optionalString(input.project)
     if (project) task.project = project
-    return workspace.updateTask(requireString(path, 'task path'), task)
+    const meta = await workspace.updateTask(requireString(path, 'task path'), task)
+    sync.notifyLocalChange()
+    return meta
   })
 
   ipcMain.handle('snippet:update', async (_event, path: unknown, fields: unknown) => {
@@ -200,7 +359,9 @@ function registerIpc(): void {
       description: typeof input.description === 'string' ? input.description : '',
       code: typeof input.code === 'string' ? input.code : ''
     }
-    return workspace.updateSnippet(requireString(path, 'snippet path'), snippet)
+    const meta = await workspace.updateSnippet(requireString(path, 'snippet path'), snippet)
+    sync.notifyLocalChange()
+    return meta
   })
 
   ipcMain.handle('doc:backlinks', async (_event, path: unknown) =>
@@ -216,6 +377,123 @@ function registerIpc(): void {
     const rel = requireString(path, 'path')
     await shell.openPath(workspace.absolutePath(rel))
   })
+
+  ipcMain.on('window:set-zoom', (event, factor: unknown) => {
+    if (typeof factor !== 'number' || !Number.isFinite(factor)) return
+    const window = BrowserWindow.fromWebContents(event.sender)
+    window?.webContents.setZoomFactor(Math.min(2, Math.max(0.5, factor)))
+  })
+
+  ipcMain.handle('export:markdown', async (event, content: unknown, suggestedName: unknown) => {
+    if (typeof content !== 'string') throw new Error('Invalid Markdown content')
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const filePath = await chooseExportPath(window, suggestedName, 'md', 'Markdown')
+    if (!filePath) return null
+    await fs.writeFile(filePath, content, 'utf8')
+    return filePath
+  })
+
+  ipcMain.handle('export:html', async (event, html: unknown, suggestedName: unknown) => {
+    if (typeof html !== 'string') throw new Error('Invalid HTML content')
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const filePath = await chooseExportPath(window, suggestedName, 'html', 'HTML')
+    if (!filePath) return null
+    await fs.writeFile(filePath, html, 'utf8')
+    return filePath
+  })
+
+  ipcMain.handle('export:pdf', async (event, html: unknown, suggestedName: unknown) => {
+    if (typeof html !== 'string') throw new Error('Invalid HTML content')
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const filePath = await chooseExportPath(window, suggestedName, 'pdf', 'PDF')
+    if (!filePath) return null
+
+    const tempDir = await fs.mkdtemp(join(app.getPath('temp'), 'codeslate-export-'))
+    const tempFile = join(tempDir, 'note.html')
+    await fs.writeFile(tempFile, html, 'utf8')
+    const printWindow = new BrowserWindow({
+      show: false,
+      webPreferences: { sandbox: true }
+    })
+    try {
+      await printWindow.loadFile(tempFile)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      const pdf = await printWindow.webContents.printToPDF({
+        printBackground: true,
+        pageSize: 'A4'
+      })
+      await fs.writeFile(filePath, pdf)
+      return filePath
+    } finally {
+      printWindow.destroy()
+      await fs.rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  ipcMain.handle('shell:open-external', async (_event, url: unknown) => {
+    const value = requireString(url, 'url')
+    let parsed: URL
+    try {
+      parsed = new URL(value)
+    } catch {
+      throw new Error('Invalid URL')
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('Only web links can be opened')
+    }
+    await shell.openExternal(parsed.toString())
+  })
+
+  ipcMain.handle('sync:state', async () => sync.getState())
+
+  ipcMain.handle('sync:validate', async (_event, repoUrl: unknown, token: unknown) =>
+    validateRepo(
+      requireString(repoUrl, 'repository URL'),
+      requireString(token, 'GitHub token').trim()
+    )
+  )
+
+  ipcMain.handle('sync:connect', async (_event, input: unknown) =>
+    sync.connect(parseSyncInput(input))
+  )
+
+  ipcMain.handle('sync:disconnect', async () => sync.disconnect())
+
+  ipcMain.handle('sync:now', async () => sync.syncNow('manual'))
+
+  ipcMain.handle('sync:remember', async () => sync.rememberToken())
+
+  ipcMain.handle('sync:set-auto', async (_event, enabled: unknown, intervalSeconds: unknown) =>
+    sync.setAuto(enabled === true, typeof intervalSeconds === 'number' ? intervalSeconds : 60)
+  )
+
+  ipcMain.handle('sync:resolve', async (_event, strategy: unknown) => {
+    if (strategy !== 'local' && strategy !== 'remote') {
+      throw new Error('Invalid conflict strategy')
+    }
+    return sync.resolve(strategy)
+  })
+
+  ipcMain.handle(
+    'sync:restore',
+    async (_event, repoUrl: unknown, token: unknown, rememberToken: unknown) => {
+      const url = requireString(repoUrl, 'repository URL')
+      const value = requireString(token, 'GitHub token').trim()
+      await validateRepo(url, value)
+      if (!(await remoteHasCommits(parseRepoUrl(url).url, value))) {
+        throw new Error('That repository has no content to restore yet')
+      }
+      const result = await dialog.showOpenDialog({
+        title: 'Choose a folder for the restored workspace',
+        buttonLabel: 'Restore here',
+        properties: ['openDirectory', 'createDirectory']
+      })
+      if (result.canceled || !result.filePaths[0]) return null
+      const target = result.filePaths[0]
+      await sync.restore(target, url, value, rememberToken === true)
+      return openWorkspace(target)
+    }
+  )
 
   ipcMain.handle('dialog:confirm', async (event, message: unknown, detail: unknown) => {
     const window = BrowserWindow.fromWebContents(event.sender)
@@ -271,25 +549,79 @@ function createWindow(): BrowserWindow {
   return window
 }
 
-app.whenReady().then(() => {
-  Menu.setApplicationMenu(null)
-  workspace.setChangeHandler((event) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send('fs:event', event)
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
+
+if (!hasSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    const [window] = BrowserWindow.getAllWindows()
+    if (!window) return
+    if (window.isMinimized()) window.restore()
+    window.focus()
+  })
+
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null)
+    protocol.handle('codeslate-asset', async (request) => {
+      try {
+        if (!workspace.root) return new Response('Not found', { status: 404 })
+        const url = new URL(request.url)
+        const rel = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+        if (!rel) return new Response('Not found', { status: 404 })
+        return await net.fetch(pathToFileURL(workspace.absolutePath(rel)).toString())
+      } catch {
+        return new Response('Not found', { status: 404 })
+      }
+    })
+    workspace.setChangeHandler((event) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send('fs:event', event)
+      }
+    })
+    sync.setChangeHandler((state) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send('sync:event', state)
+      }
+    })
+    registerIpc()
+    createWindow()
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+
+  let quitting = false
+  let quitSyncStarted = false
+
+  app.on('before-quit', (event) => {
+    if (quitting) {
+      workspace.close()
+      return
     }
+    if (quitSyncStarted || !sync.shouldSyncOnQuit()) {
+      workspace.close()
+      sync.shutdown()
+      return
+    }
+
+    event.preventDefault()
+    quitSyncStarted = true
+    let finished = false
+    const finish = (): void => {
+      if (finished) return
+      finished = true
+      quitting = true
+      workspace.close()
+      sync.shutdown()
+      app.quit()
+    }
+    setTimeout(finish, 4000)
+    void sync.syncNow('quit').finally(finish)
   })
-  registerIpc()
-  createWindow()
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
-
-app.on('before-quit', () => {
-  workspace.close()
-})
+}

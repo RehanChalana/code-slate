@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   ChevronDown,
   ChevronRight,
   FilePlus2,
@@ -6,10 +7,12 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  LayoutTemplate,
   Pencil,
   RefreshCw,
   Settings,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { DocMeta, TreeNode } from '@shared/types'
@@ -28,22 +31,52 @@ function ancestors(path: string): string[] {
   return result
 }
 
+interface ExplorerFilter {
+  type: string
+  tag: string
+  project: string
+}
+
+function matchesFilter(meta: DocMeta | undefined, filter: ExplorerFilter): boolean {
+  if (!meta) return false
+  if (filter.type && meta.type !== filter.type) return false
+  if (filter.tag && !meta.tags.includes(filter.tag)) return false
+  if (
+    filter.project &&
+    meta.project !== filter.project &&
+    meta.title !== filter.project
+  ) {
+    return false
+  }
+  return true
+}
+
 /**
  * Tasks and snippets have dedicated editors, so their Markdown files are not
  * exposed as directly editable documents in the explorer.
  */
-function filterExplorer(nodes: TreeNode[], docs: Record<string, DocMeta>): TreeNode[] {
+function filterExplorer(
+  nodes: TreeNode[],
+  docs: Record<string, DocMeta>,
+  filter: ExplorerFilter
+): TreeNode[] {
+  const active = Boolean(filter.type || filter.tag || filter.project)
   const result: TreeNode[] = []
   for (const node of nodes) {
     if (node.kind === 'file') {
-      const type = docs[node.path]?.type
+      const meta = docs[node.path]
+      const type = meta?.type
       if (type === 'task' || type === 'snippet') continue
+      if (active && !matchesFilter(meta, filter)) continue
       result.push(node)
       continue
     }
-    const children = filterExplorer(node.children ?? [], docs)
+    const children = filterExplorer(node.children ?? [], docs, filter)
     const name = node.name.toLowerCase()
-    if (children.length === 0 && (name === 'tasks' || name === 'snippets')) continue
+    if (children.length === 0) {
+      if (active) continue
+      if (name === 'tasks' || name === 'snippets') continue
+    }
     result.push({ ...node, children })
   }
   return result
@@ -52,11 +85,14 @@ function filterExplorer(nodes: TreeNode[], docs: Record<string, DocMeta>): TreeN
 export function FileTree({ nodes, depth = 0 }: { nodes: TreeNode[]; depth?: number }): ReactNode {
   const currentPath = useStore((state) => state.currentPath)
   const docs = useStore((state) => state.docs)
+  const selectedFolder = useStore((state) => state.selectedFolder)
+  const selectFolder = useStore((state) => state.selectFolder)
   const openDoc = useStore((state) => state.openDoc)
   const openPrompt = useStore((state) => state.openPrompt)
   const renamePath = useStore((state) => state.renamePath)
   const deletePath = useStore((state) => state.deletePath)
   const createFolder = useStore((state) => state.createFolder)
+  const newNote = useStore((state) => state.newNote)
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(nodes.filter((node) => node.kind === 'dir').map((node) => node.path))
   )
@@ -70,6 +106,16 @@ export function FileTree({ nodes, depth = 0 }: { nodes: TreeNode[]; depth?: numb
       return next
     })
   }, [currentPath])
+
+  useEffect(() => {
+    if (selectedFolder === null) return
+    const parents = ancestors(selectedFolder)
+    setExpanded((previous) => {
+      const next = new Set(previous)
+      for (const parent of parents) next.add(parent)
+      return next
+    })
+  }, [selectedFolder])
 
   const toggle = (path: string): void => {
     setExpanded((previous) => {
@@ -113,18 +159,28 @@ export function FileTree({ nodes, depth = 0 }: { nodes: TreeNode[]; depth?: numb
           return (
             <div key={node.path}>
               <div
-                className="group flex h-7 items-center rounded-sm pr-1 hover:bg-panel2"
+                className={
+                  selectedFolder === node.path
+                    ? 'group flex h-7 items-center rounded-sm bg-accent/10 pr-1'
+                    : 'group flex h-7 items-center rounded-sm pr-1 hover:bg-panel2'
+                }
                 style={{ paddingLeft: 8 + depth * 12 }}
               >
                 <button
                   onClick={() => toggle(node.path)}
-                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] text-fg/80"
+                  className="flex h-7 w-5 shrink-0 items-center justify-center text-muted hover:text-fg"
+                  aria-label={isOpen ? `Collapse ${node.name}` : `Expand ${node.name}`}
                 >
-                  {isOpen ? (
-                    <ChevronDown size={12} className="shrink-0 text-muted" />
-                  ) : (
-                    <ChevronRight size={12} className="shrink-0 text-muted" />
-                  )}
+                  {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                </button>
+                <button
+                  onClick={() => {
+                    selectFolder(node.path)
+                    if (!isOpen) toggle(node.path)
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] text-fg/80"
+                  title={`Select ${node.path}`}
+                >
                   {isOpen ? (
                     <FolderOpen size={13} className="shrink-0 text-accent/80" />
                   ) : (
@@ -132,7 +188,20 @@ export function FileTree({ nodes, depth = 0 }: { nodes: TreeNode[]; depth?: numb
                   )}
                   <span className="truncate">{node.name}</span>
                 </button>
-                <div className="hidden items-center gap-0.5 group-hover:flex">
+                <div
+                  className={
+                    selectedFolder === node.path
+                      ? 'flex items-center gap-0.5'
+                      : 'hidden items-center gap-0.5 group-hover:flex'
+                  }
+                >
+                  <IconButton
+                    label="New note in folder"
+                    className="h-6 w-6"
+                    onClick={() => void newNote(node.path)}
+                  >
+                    <FilePlus2 size={12} />
+                  </IconButton>
                   <IconButton
                     label="New folder"
                     className="h-6 w-6"
@@ -213,22 +282,64 @@ export function Sidebar(): ReactNode {
   const name = useStore((state) => state.name)
   const docs = useStore((state) => state.docs)
   const newNote = useStore((state) => state.newNote)
+  const selectedFolder = useStore((state) => state.selectedFolder)
   const refresh = useStore((state) => state.refresh)
   const openWorkspace = useStore((state) => state.openWorkspace)
   const setView = useStore((state) => state.setView)
   const openPrompt = useStore((state) => state.openPrompt)
   const createFolder = useStore((state) => state.createFolder)
+  const setTemplateDialogOpen = useStore((state) => state.setTemplateDialogOpen)
+  const openDailyNote = useStore((state) => state.openDailyNote)
+
+  const [filter, setFilter] = useState<ExplorerFilter>({
+    type: '',
+    tag: '',
+    project: ''
+  })
+
+  useEffect(() => {
+    setFilter({ type: '', tag: '', project: '' })
+  }, [root])
 
   const noteCount = Object.values(docs).filter(
     (doc) => doc.type !== 'task' && doc.type !== 'snippet'
   ).length
-  const visibleTree = useMemo(() => filterExplorer(tree, docs), [tree, docs])
+  const filterActive = Boolean(filter.type || filter.tag || filter.project)
+  const visibleDocs = useMemo(
+    () =>
+      Object.values(docs).filter(
+        (doc) => doc.type !== 'task' && doc.type !== 'snippet'
+      ),
+    [docs]
+  )
+  const tags = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const doc of visibleDocs) {
+      for (const tag of doc.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    }
+    return [...counts.entries()].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+    )
+  }, [visibleDocs])
+  const projects = useMemo(() => {
+    const values = new Set<string>()
+    for (const doc of visibleDocs) {
+      if (doc.type === 'project') values.add(doc.title)
+      if (doc.project) values.add(doc.project)
+    }
+    return [...values].sort((a, b) => a.localeCompare(b))
+  }, [visibleDocs])
+  const visibleTree = useMemo(
+    () => filterExplorer(tree, docs, filter),
+    [tree, docs, filter]
+  )
 
   const newFolder = (): void => {
+    const base = selectedFolder === null ? 'Notes' : selectedFolder
     openPrompt({
       title: 'New folder',
       label: 'Path relative to the workspace',
-      value: 'Notes/New folder',
+      value: base ? `${base}/New folder` : 'New folder',
       confirmLabel: 'Create',
       onSubmit: (value) => {
         const clean = value.replace(/\/+$/, '')
@@ -248,11 +359,29 @@ export function Sidebar(): ReactNode {
           Explorer
         </span>
         <div className="flex items-center gap-0.5">
-          <IconButton label="New note" className="h-7 w-7" onClick={() => void newNote()}>
+          <IconButton
+            label={selectedFolder ? `New note in ${selectedFolder}` : 'New note'}
+            className="h-7 w-7"
+            onClick={() => void newNote()}
+          >
             <FilePlus2 size={14} />
           </IconButton>
           <IconButton label="New folder" className="h-7 w-7" onClick={newFolder}>
             <FolderPlus size={14} />
+          </IconButton>
+          <IconButton
+            label="New note from template"
+            className="h-7 w-7"
+            onClick={() => setTemplateDialogOpen(true)}
+          >
+            <LayoutTemplate size={14} />
+          </IconButton>
+          <IconButton
+            label="Open today's daily note"
+            className="h-7 w-7"
+            onClick={() => void openDailyNote()}
+          >
+            <CalendarDays size={14} />
           </IconButton>
           <IconButton label="Refresh workspace" className="h-7 w-7" onClick={() => void refresh()}>
             <RefreshCw size={13} />
@@ -260,10 +389,87 @@ export function Sidebar(): ReactNode {
         </div>
       </div>
 
+      <div className="space-y-1.5 border-b border-line px-2 py-2">
+        <div className="grid grid-cols-2 gap-1.5">
+          <select
+            aria-label="Filter by type"
+            value={filter.type}
+            onChange={(event) => setFilter((value) => ({ ...value, type: event.target.value }))}
+            className="h-7 min-w-0 rounded border border-line bg-bg px-1.5 text-[11px] text-fg outline-none focus:border-accent"
+          >
+            <option value="">All types</option>
+            <option value="note">Notes</option>
+            <option value="doc">Docs</option>
+            <option value="project">Projects</option>
+          </select>
+          <select
+            aria-label="Filter by project"
+            value={filter.project}
+            onChange={(event) =>
+              setFilter((value) => ({ ...value, project: event.target.value }))
+            }
+            className="h-7 min-w-0 rounded border border-line bg-bg px-1.5 text-[11px] text-fg outline-none focus:border-accent"
+          >
+            <option value="">All projects</option>
+            {projects.map((project) => (
+              <option key={project} value={project}>
+                {project}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {tags.length > 0 ? (
+          <div>
+            <div className="mb-1 flex items-center gap-1">
+              <span className="text-[9px] font-medium uppercase tracking-[0.16em] text-muted">
+                Tags
+              </span>
+              {filterActive ? (
+                <button
+                  onClick={() => setFilter({ type: '', tag: '', project: '' })}
+                  aria-label="Clear filters"
+                  className="ml-auto inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] text-muted hover:bg-panel2 hover:text-fg"
+                >
+                  <X size={9} /> Clear
+                </button>
+              ) : null}
+            </div>
+            <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+              {tags.map(([tag, count]) => {
+                const active = filter.tag === tag
+                return (
+                  <button
+                    key={tag}
+                    onClick={() =>
+                      setFilter((value) => ({
+                        ...value,
+                        tag: value.tag === tag ? '' : tag
+                      }))
+                    }
+                    aria-label={`Filter by tag ${tag}`}
+                    aria-pressed={active}
+                    className={
+                      active
+                        ? 'rounded border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent'
+                        : 'rounded border border-line bg-panel2 px-1.5 py-0.5 text-[10px] text-fg/70 hover:border-accent/40 hover:text-fg'
+                    }
+                  >
+                    #{tag} <span className="opacity-60">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
         {visibleTree.length === 0 ? (
           <div className="px-2 py-6 text-xs leading-relaxed text-muted">
-            This workspace has no notes yet. Create a note to get started.
+            {filterActive
+              ? 'No notes match these filters.'
+              : 'This workspace has no notes yet. Create a note, or create a folder to group related notes.'}
           </div>
         ) : (
           <FileTree nodes={visibleTree} key={root ?? 'workspace'} />

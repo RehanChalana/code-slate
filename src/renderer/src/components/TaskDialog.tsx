@@ -48,13 +48,18 @@ export function TaskDialog(): ReactNode {
 
   const [form, setForm] = useState<TaskForm>(emptyForm)
   const [loading, setLoading] = useState(false)
+  const [loadedPath, setLoadedPath] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!path) return
+    if (!path) {
+      setLoadedPath(null)
+      return
+    }
     let alive = true
     setLoading(true)
+    setLoadedPath(null)
     setSaving(false)
     setError(null)
     void window.api
@@ -71,6 +76,7 @@ export function TaskDialog(): ReactNode {
           tags: tagsToInput(meta.tags),
           body: parseTaskBody(doc.body)
         })
+        setLoadedPath(path)
         setLoading(false)
       })
       .catch(() => {
@@ -129,9 +135,7 @@ export function TaskDialog(): ReactNode {
           </header>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            {loading ? (
-              <div className="py-12 text-center text-xs text-muted">Loading task…</div>
-            ) : (
+            {loadedPath === path ? (
               <div className="space-y-4">
                 <div>
                   <label className={labelClass} htmlFor="task-title">
@@ -248,7 +252,9 @@ export function TaskDialog(): ReactNode {
                   />
                 </div>
               </div>
-            )}
+            ) : !error ? (
+              <div className="py-12 text-center text-xs text-muted">Loading task…</div>
+            ) : null}
 
             {error ? <p className="mt-3 text-xs text-danger">{error}</p> : null}
 

@@ -31,6 +31,7 @@
   --cs-warn: #e0af68;
   --cs-danger: #f7768e;
   --cs-selection: #2a3a5f;
+  --cs-editor-font-size: 13px;
   color-scheme: dark;
 }
 
@@ -266,6 +267,56 @@ html.light .md pre {
 .md li:has(> input[type='checkbox']) {
   list-style: none;
   margin-left: -1.3em;
+}
+
+.cm-editor.drop-target {
+  outline: 1px dashed var(--cs-accent);
+  outline-offset: -4px;
+}
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  body * {
+    visibility: hidden;
+  }
+  .print-note,
+  .print-note * {
+    visibility: visible;
+  }
+  .print-note {
+    --cs-bg: #ffffff;
+    --cs-panel: #ffffff;
+    --cs-panel2: #f3f4f6;
+    --cs-line: #d1d5db;
+    --cs-fg: #111827;
+    --cs-muted: #4b5563;
+    --cs-accent: #1d4ed8;
+    --cs-accent2: #047857;
+    --cs-warn: #92400e;
+    --cs-danger: #b91c1c;
+    position: absolute;
+    inset: 0;
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+    color: #111827;
+  }
+  .print-note > header {
+    display: none;
+  }
+  .print-note > div {
+    overflow: visible !important;
+  }
+  .print-note .md {
+    max-width: none;
+    padding: 0;
+  }
+  .print-note .md a {
+    color: inherit;
+    text-decoration: none;
+  }
 }
 
 /* ---------- misc ---------- */

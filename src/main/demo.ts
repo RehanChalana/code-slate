@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { basename, join } from 'node:path'
 import { app } from 'electron'
+import { STARTER_TEMPLATES } from '../shared/templates'
 
 function datePlus(days: number): string {
   const date = new Date()
@@ -50,8 +51,11 @@ export async function createStarterWorkspace(root: string): Promise<void> {
     `${JSON.stringify({ version: 1, name }, null, 2)}\n`,
     'utf8'
   )
-  for (const folder of ['Inbox', 'Notes', 'Projects', 'Snippets']) {
+  for (const folder of ['Inbox', 'Notes', 'Projects', 'Snippets', 'Templates', 'Daily']) {
     await fs.mkdir(join(root, folder), { recursive: true })
+  }
+  for (const template of STARTER_TEMPLATES) {
+    await write(root, template.path, template.content)
   }
   await write(
     root,
@@ -102,6 +106,9 @@ export async function createDemoWorkspace(): Promise<string> {
     '.codeslate/config.json',
     `${JSON.stringify({ version: 1, name: 'Code Slate Demo' }, null, 2)}\n`
   )
+  for (const template of STARTER_TEMPLATES) {
+    await write(root, template.path, template.content)
+  }
 
   await write(
     root,

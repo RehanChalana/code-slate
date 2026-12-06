@@ -1,7 +1,13 @@
 import {
   CheckSquare,
+  CircleAlert,
+  Cloud,
+  CloudCheck,
+  CloudOff,
   Code2,
+  KeyRound,
   LayoutDashboard,
+  Loader2,
   Moon,
   Plus,
   Search,
@@ -10,8 +16,46 @@ import {
   Zap
 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import type { SyncState } from '@shared/types'
 import { useStore, type View } from '@/store'
 import { IconButton, Kbd } from './ui'
+
+function syncIcon(state: SyncState | null): { icon: ReactNode; label: string } {
+  if (!state?.configured) {
+    return { icon: <Cloud size={16} />, label: 'Set up GitHub backup' }
+  }
+  if (state.status === 'syncing') {
+    return {
+      icon: <Loader2 size={16} className="animate-spin text-accent" />,
+      label: state.phase ?? 'Syncing with GitHub'
+    }
+  }
+  if (state.status === 'conflict') {
+    return {
+      icon: <CircleAlert size={16} className="text-warn" />,
+      label: 'Backup conflict — open settings'
+    }
+  }
+  if (state.status === 'error') {
+    return {
+      icon: <CircleAlert size={16} className="text-danger" />,
+      label: state.error?.message ?? 'Backup failed — open settings'
+    }
+  }
+  if (state.status === 'auth-required') {
+    return {
+      icon: <KeyRound size={16} className="text-warn" />,
+      label: 'Reconnect GitHub backup'
+    }
+  }
+  if (state.status === 'offline') {
+    return { icon: <CloudOff size={16} className="text-muted" />, label: 'Offline — will sync later' }
+  }
+  return {
+    icon: <CloudCheck size={16} className="text-accent2" />,
+    label: state.lastSyncAt ? 'Backed up to GitHub — open settings' : 'GitHub backup ready'
+  }
+}
 
 const tabs: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
@@ -28,6 +72,8 @@ export function TopBar(): ReactNode {
   const toggleTheme = useStore((state) => state.toggleTheme)
   const setPaletteOpen = useStore((state) => state.setPaletteOpen)
   const setQuickCaptureOpen = useStore((state) => state.setQuickCaptureOpen)
+  const sync = useStore((state) => state.sync)
+  const syncStatus = syncIcon(sync)
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
@@ -82,6 +128,9 @@ export function TopBar(): ReactNode {
         </IconButton>
         <IconButton label="New note (Ctrl+N)" onClick={() => void newNote()}>
           <Plus size={17} />
+        </IconButton>
+        <IconButton label={syncStatus.label} onClick={() => setView('settings')}>
+          {syncStatus.icon}
         </IconButton>
         <IconButton label="Toggle theme" onClick={toggleTheme}>
           {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}

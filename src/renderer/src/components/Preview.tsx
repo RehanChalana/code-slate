@@ -4,7 +4,7 @@ import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { parseFrontmatter, type FrontmatterField } from '@/lib/frontmatter'
 
-function preprocessWikiLinks(source: string): string {
+export function preprocessWikiLinks(source: string): string {
   return source.replace(
     /\[\[([^\]|#]+)(?:[|#]([^\]]*))?\]\]/g,
     (_match, rawTarget: string, rawAlias?: string) => {
@@ -23,6 +23,14 @@ function resolveRelative(fromDir: string, href: string): string {
     else stack.push(segment)
   }
   return stack.join('/')
+}
+
+export function resolveImageSource(fromDir: string, src?: string): string | undefined {
+  if (!src) return undefined
+  if (/^(https?:|data:|blob:|codeslate-asset:)/i.test(src)) return src
+  const rel = src.startsWith('/') ? src.slice(1) : resolveRelative(fromDir, src)
+  if (!rel) return undefined
+  return `codeslate-asset://local/${rel.split('/').map(encodeURIComponent).join('/')}`
 }
 
 interface Props {
@@ -121,6 +129,11 @@ export function Preview({ content, currentPath, onOpenPath, onWikiLink }: Props)
       onOpenPath(resolveRelative(currentDir, href))
       return
     }
+    if (href.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(href)) return
+    // Relative links to attachments open in the system handler.
+    event.preventDefault()
+    const rel = href.startsWith('/') ? href.slice(1) : resolveRelative(currentDir, href)
+    if (rel) void window.api.openInShell(rel)
   }
 
   return (
@@ -134,6 +147,14 @@ export function Preview({ content, currentPath, onOpenPath, onWikiLink }: Props)
             <a href={href} onClick={(event) => handleClick(event, href)} {...props}>
               {children}
             </a>
+          ),
+          img: ({ node: _node, src, alt, ...props }) => (
+            <img
+              src={resolveImageSource(currentDir, src)}
+              alt={alt ?? ''}
+              loading="lazy"
+              {...props}
+            />
           )
         }}
       >

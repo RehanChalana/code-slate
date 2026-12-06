@@ -1,6 +1,15 @@
-import { FileText, FolderOpen, FolderPlus, Search, Sparkles, Terminal } from 'lucide-react'
-import type { ReactNode } from 'react'
+import {
+  FileText,
+  FolderOpen,
+  FolderPlus,
+  HardDriveDownload,
+  Search,
+  Sparkles,
+  Terminal
+} from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { useStore } from '@/store'
+import { RestoreDialog } from './RestoreDialog'
 import { Button } from './ui'
 
 export function Welcome(): ReactNode {
@@ -10,6 +19,7 @@ export function Welcome(): ReactNode {
   const openRecent = useStore((state) => state.openRecent)
   const recents = useStore((state) => state.recents)
   const loading = useStore((state) => state.loading)
+  const [restoreOpen, setRestoreOpen] = useState(false)
 
   return (
     <div className="relative flex h-full items-center justify-center overflow-hidden">
@@ -47,6 +57,9 @@ export function Welcome(): ReactNode {
           <Button variant="subtle" onClick={() => void openDemo()} disabled={loading}>
             <Sparkles size={16} /> Try the demo
           </Button>
+          <Button variant="subtle" onClick={() => setRestoreOpen(true)} disabled={loading}>
+            <HardDriveDownload size={16} /> Restore from GitHub
+          </Button>
         </div>
 
         {recents.length > 0 ? (
@@ -81,6 +94,8 @@ export function Welcome(): ReactNode {
           </span>
         </div>
       </div>
+
+      <RestoreDialog open={restoreOpen} onClose={() => setRestoreOpen(false)} />
     </div>
   )
 }

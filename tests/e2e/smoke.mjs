@@ -7,9 +7,9 @@ import { _electron as electron } from 'playwright-core'
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = join(here, '..', '..')
 const tmp = join('/tmp/opencode', `codeslate-smoke-${Date.now()}`)
-const workspace = join(tmp, 'Smoke Workspace')
+const workspace = join(tmp, 'Code Slate Demo')
 const configHome = join(tmp, 'config')
-const docsDir = join(repo, 'docs')
+const exportDir = join(tmp, 'exports')
 
 const errors = []
 const failures = []
@@ -35,6 +35,20 @@ async function read(root, rel) {
   return fs.readFile(join(root, rel), 'utf8')
 }
 
+async function waitForDir(rel, timeout = 8000) {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    try {
+      const stat = await fs.stat(join(workspace, rel))
+      if (stat.isDirectory()) return true
+    } catch {
+      // Directory may not exist yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 120))
+  }
+  return false
+}
+
 async function waitForFile(rel, predicate, timeout = 8000) {
   const started = Date.now()
   let last = ''
@@ -48,6 +62,20 @@ async function waitForFile(rel, predicate, timeout = 8000) {
     await new Promise((resolve) => setTimeout(resolve, 120))
   }
   return last
+}
+
+async function waitForDisk(path, predicate = () => true, timeout = 20000) {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    try {
+      const data = await fs.readFile(path)
+      if (predicate(data)) return data
+    } catch {
+      // File may not have been written yet.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  return null
 }
 
 async function seed() {
@@ -157,7 +185,6 @@ Captured thought.
 async function main() {
   await fs.rm(tmp, { recursive: true, force: true })
   await seed()
-  await fs.mkdir(docsDir, { recursive: true })
 
   const packaged = process.env.CODE_SLATE_EXECUTABLE
   const electronPath = packaged || join(repo, 'node_modules/electron/dist/electron')
@@ -170,7 +197,8 @@ async function main() {
     env: {
       ...process.env,
       XDG_CONFIG_HOME: configHome,
-      ELECTRON_DISABLE_SECURITY_WARNINGS: 'true'
+      ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
+      CODE_SLATE_EXPORT_DIR: exportDir
     },
     timeout: 40000
   })
@@ -182,17 +210,31 @@ async function main() {
   })
 
   await page.waitForLoadState('domcontentloaded')
-  await page.getByRole('button', { name: /Smoke Workspace/ }).first().click({ timeout: 20000 })
+  await page.getByRole('button', { name: /Code Slate Demo/ }).first().click({ timeout: 20000 })
   await page.getByText('Good morning').or(page.getByText('Good afternoon')).or(page.getByText('Good evening')).first().waitFor({ timeout: 20000 })
   check(true, 'opened a recent workspace and rendered the dashboard')
 
   const aside = page.locator('aside')
+  const tree = aside.locator('.min-h-0.flex-1.overflow-y-auto')
   check((await aside.getByText('Smoke task', { exact: true }).count()) === 0, 'explorer hides task source files')
   check((await aside.getByText('Retry helper', { exact: true }).count()) === 0, 'explorer hides snippet source files')
   check((await aside.getByText('Snippets', { exact: true }).count()) === 0, 'explorer hides the snippet folder')
 
   const stats = page.locator('main').getByText('Open tasks')
   check(await stats.count() > 0, 'dashboard shows task statistics')
+
+  await aside.getByRole('button', { name: 'Filter by tag smoke' }).click()
+  check(
+    (await tree.getByText('Phoenix', { exact: true }).count()) === 0,
+    'tag filter hides notes without the tag'
+  )
+  check(
+    (await tree.getByText('Alpha', { exact: true }).count()) > 0,
+    'tag filter keeps matching notes'
+  )
+  await aside.getByRole('button', { name: 'Clear filters' }).click()
+  await tree.getByText('Phoenix', { exact: true }).first().waitFor({ timeout: 10000 })
+  check(true, 'clearing filters restores the explorer')
 
   await page.getByText('Alpha', { exact: true }).first().click()
   await page.locator('.cm-content').waitFor({ timeout: 10000 })
@@ -245,7 +287,6 @@ async function main() {
   await page.locator('header').getByRole('button', { name: 'Tasks', exact: true }).click()
   await page.getByRole('heading', { name: 'Smoke task' }).waitFor({ timeout: 10000 })
   check(true, 'kanban board lists task cards')
-  await page.screenshot({ path: join(docsDir, 'screenshot-tasks.png') })
 
   await page.evaluate(() => {
     const card = [...document.querySelectorAll('article')].find((element) =>
@@ -308,13 +349,315 @@ async function main() {
   await page.keyboard.type('Phoenix')
   await page.locator('[role="dialog"]').getByText('Phoenix', { exact: true }).first().waitFor({ timeout: 10000 })
   check(true, 'command palette searches across the workspace')
-  await page.screenshot({ path: join(docsDir, 'screenshot-palette.png') })
   await page.keyboard.press('Escape')
 
   await page.locator('header').getByRole('button', { name: 'Home', exact: true }).click()
   await page.getByText('Good morning').or(page.getByText('Good afternoon')).or(page.getByText('Good evening')).first().waitFor()
-  await page.screenshot({ path: join(docsDir, 'screenshot-dashboard.png') })
   check(true, 'dashboard renders after navigation')
+
+  await page.keyboard.press('Control+n')
+  const homeNote = await waitForFile('Notes/Untitled.md', (text) => text.includes('# Untitled'))
+  check(homeNote.includes('# Untitled'), 'new note from Home is created in Notes')
+  check(!existsSync(join(workspace, 'Inbox/Untitled.md')), 'new note from Home is not created in Inbox')
+
+  await page.locator('button[title="Rename note"]').click()
+  const titleInput = page.getByRole('textbox', { name: 'Note title' })
+  await titleInput.waitFor({ timeout: 10000 })
+  await titleInput.fill('Renamed Note')
+  await titleInput.press('Enter')
+  const renamedNote = await waitForFile('Notes/renamed-note.md', (text) =>
+    text.includes('title: Renamed Note')
+  )
+  check(renamedNote.includes('# Renamed Note'), 'renaming from the note header updates the title and heading')
+  check(!existsSync(join(workspace, 'Notes/Untitled.md')), 'renaming from the note header renames the file')
+
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('\n\nformat me')
+  await page.keyboard.press('Shift+Home')
+  await page.getByRole('button', { name: 'Bold (Ctrl/Cmd+B)' }).click()
+  const formatted = await waitForFile(
+    'Notes/renamed-note.md',
+    (text) => text.includes('**format me**'),
+    10000
+  )
+  check(formatted.includes('**format me**'), 'markdown toolbar applies bold formatting')
+
+  const pngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII='
+  await page.evaluate((base64) => {
+    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
+    const file = new File([bytes], 'clipboard.png', { type: 'image/png' })
+    const data = new DataTransfer()
+    data.items.add(file)
+    const target = document.querySelector('.cm-content')
+    if (!target) throw new Error('Editor content not found')
+    target.dispatchEvent(
+      new ClipboardEvent('paste', {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true
+      })
+    )
+  }, pngBase64)
+  const pasted = await waitForFile(
+    'Notes/renamed-note.md',
+    (text) => text.includes('clipboard.png'),
+    10000
+  )
+  check(pasted.includes('clipboard.png'), 'pasting an image inserts an attachment')
+  check(
+    existsSync(join(workspace, 'Attachments/clipboard.png')),
+    'pasted image is copied into Attachments'
+  )
+
+  await page.getByRole('button', { name: 'Full-screen preview' }).click()
+  const reader = page.locator('div.fixed.inset-0.z-40')
+  await reader.getByText('Renamed Note').first().waitFor({ timeout: 10000 })
+  check(true, 'full-screen preview opens the rendered note')
+  await page.keyboard.press('Escape')
+  await reader.waitFor({ state: 'hidden', timeout: 10000 })
+  check(true, 'Escape closes the full-screen preview')
+
+  const divider = page.locator('[role="separator"]')
+  await divider.waitFor({ timeout: 10000 })
+  const splitContainer = divider.locator('..')
+  const beforeSplit = await splitContainer.evaluate((el) => getComputedStyle(el).gridTemplateColumns)
+  const splitBox = await splitContainer.boundingBox()
+  const dividerBox = await divider.boundingBox()
+  if (splitBox && dividerBox) {
+    await page.mouse.move(dividerBox.x + dividerBox.width / 2, dividerBox.y + 40)
+    await page.mouse.down()
+    await page.mouse.move(splitBox.x + splitBox.width * 0.7, dividerBox.y + 40, { steps: 8 })
+    await page.mouse.up()
+  }
+  const afterSplit = await splitContainer.evaluate((el) => getComputedStyle(el).gridTemplateColumns)
+  check(beforeSplit !== afterSplit, 'the editor and preview divider can be dragged')
+
+  await page.evaluate(() => {
+    const target = document.querySelector('.cm-content')
+    if (!target) throw new Error('Editor content not found')
+    const rect = target.getBoundingClientRect()
+    const data = new DataTransfer()
+    data.setData('text/uri-list', 'https://example.com/reference')
+    target.dispatchEvent(
+      new DragEvent('drop', {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: data,
+        clientX: rect.left + 60,
+        clientY: rect.top + 30
+      })
+    )
+  })
+  const droppedLink = await waitForFile(
+    'Notes/renamed-note.md',
+    (text) => text.includes('https://example.com/reference'),
+    10000
+  )
+  check(droppedLink.includes('https://example.com/reference'), 'dropping a URL inserts a Markdown link')
+
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=',
+    'base64'
+  )
+  await fs.mkdir(join(workspace, 'Attachments'), { recursive: true })
+  await fs.writeFile(join(workspace, 'Attachments/drop-test.png'), png)
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('\n\n![drop-test](../Attachments/drop-test.png)')
+  await page.keyboard.press('Control+s')
+  await waitForFile('Notes/renamed-note.md', (text) => text.includes('drop-test.png'))
+  await page.waitForFunction(
+    () => {
+      const image = document.querySelector('.md img[alt="drop-test"]')
+      return Boolean(image && image.complete && image.naturalWidth > 0)
+    },
+    undefined,
+    { timeout: 10000 }
+  )
+  check(true, 'workspace images render in the preview')
+
+  await page.locator('header').getByRole('button', { name: 'Home', exact: true }).click()
+  await page.locator('aside').getByRole('button', { name: 'Projects', exact: true }).click()
+  await page.locator('header').getByRole('button', { name: 'New note (Ctrl+N)' }).click()
+  const folderNote = await waitForFile('Projects/Untitled.md', (text) =>
+    text.includes('# Untitled')
+  )
+  check(folderNote.includes('# Untitled'), 'new note can be created inside a selected folder')
+
+  await page.locator('header').getByRole('button', { name: 'Home', exact: true }).click()
+  await page.locator('aside').getByRole('button', { name: 'New folder' }).click()
+  const folderPrompt = page.locator('[role="dialog"] input')
+  await folderPrompt.waitFor({ timeout: 10000 })
+  await folderPrompt.fill('Notes/Group Test')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  check(await waitForDir('Notes/Group Test'), 'new folder can be created from the explorer')
+  await page.locator('header').getByRole('button', { name: 'New note (Ctrl+N)' }).click()
+  const groupedNote = await waitForFile('Notes/Group Test/Untitled.md', (text) =>
+    text.includes('# Untitled')
+  )
+  check(groupedNote.includes('# Untitled'), 'new note inherits the newly created folder')
+  await page.locator('header').getByRole('button', { name: 'Home', exact: true }).click()
+
+  await page.locator('aside').getByRole('button', { name: 'New note from template' }).click()
+  const templateDialog = page.locator('[role="dialog"]')
+  await templateDialog.getByText('New note from template').waitFor({ timeout: 10000 })
+  if ((await templateDialog.getByRole('button', { name: /Add starter templates/ }).count()) > 0) {
+    await templateDialog.getByRole('button', { name: /Add starter templates/ }).click()
+    await waitForFile('Templates/Meeting notes.md', (text) => text.includes('Meeting notes'))
+  }
+  const meetingTemplate = templateDialog
+    .getByRole('button')
+    .filter({ hasText: 'Meeting notes' })
+    .first()
+  await meetingTemplate.waitFor({ timeout: 10000 })
+  await meetingTemplate.click()
+  const templateNote = await waitForFile(
+    'Notes/meeting-notes.md',
+    (text) => text.includes('Meeting notes —')
+  )
+  check(templateNote.includes('Meeting notes —'), 'new note can be created from a template')
+
+  const now = new Date()
+  const dailyDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`
+  await page.locator('aside').getByRole('button', { name: "Open today's daily note" }).click()
+  const dailyNote = await waitForFile(
+    `Daily/${dailyDate}.md`,
+    (text) => text.includes(`# ${dailyDate}`)
+  )
+  check(dailyNote.includes(`# ${dailyDate}`), "one-click daily note creates today's journal")
+
+  await page.locator('header').getByRole('button', { name: 'Home', exact: true }).click()
+  await page.locator('aside').getByText('Alpha', { exact: true }).first().click()
+  await page.locator('.cm-content').waitFor({ timeout: 10000 })
+  await page.locator('aside').getByText('Beta', { exact: true }).first().click()
+  await page.locator('.cm-content').waitFor({ timeout: 10000 })
+  check(
+    (await page.locator('button[title="Notes/Alpha.md"]').count()) > 0 &&
+      (await page.locator('button[title="Notes/Beta.md"]').count()) > 0,
+    'tabs track the open notes'
+  )
+
+  await page.getByRole('button', { name: 'Back (Alt+Left)' }).click()
+  await page.waitForFunction(
+    () => document.querySelector('.cm-content')?.textContent.includes('SMOKE_EDIT'),
+    undefined,
+    { timeout: 10000 }
+  )
+  check(true, 'back navigation returns to the previous note')
+  await page.getByRole('button', { name: 'Forward (Alt+Right)' }).click()
+  await page.waitForFunction(
+    () => document.querySelector('.cm-content')?.textContent.includes('Back to'),
+    undefined,
+    { timeout: 10000 }
+  )
+  check(true, 'forward navigation returns to the next note')
+  await page.locator('button[title="Notes/Alpha.md"]').click()
+  await page.waitForFunction(
+    () => document.querySelector('.cm-content')?.textContent.includes('SMOKE_EDIT'),
+    undefined,
+    { timeout: 10000 }
+  )
+  check(true, 'tabs switch between open notes')
+
+  await page.evaluate(() => window.api.deletePath('Notes/Beta.md'))
+  await page.locator('header').getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByText('Backup & sync').waitFor({ timeout: 10000 })
+  await page.getByText('Notes/Beta.md', { exact: true }).waitFor({ timeout: 10000 })
+  check(true, 'deleted notes appear in the trash')
+  await page.getByRole('button', { name: 'Restore' }).first().click()
+  const restoredBeta = await waitForFile('Notes/Beta.md', (text) => text.includes('Back to'))
+  check(restoredBeta.includes('Back to'), 'trash restore brings the note back')
+
+  check(
+    (await page.locator('header').getByRole('button', { name: 'Set up GitHub backup' }).count()) > 0,
+    'top bar exposes GitHub backup status'
+  )
+  await page.locator('header').getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByText('Backup & sync').waitFor({ timeout: 10000 })
+  check(true, 'settings renders the GitHub backup section')
+  await page.getByText('Backup & sync').scrollIntoViewIfNeeded()
+  await page.locator('#sync-repo').waitFor({ timeout: 10000 })
+  await page.locator('#sync-token').waitFor({ timeout: 10000 })
+  check(true, 'GitHub backup setup collects a repository URL and token')
+  check(
+    (await page.getByRole('button', { name: 'Back up this workspace' }).count()) > 0,
+    'GitHub backup setup exposes the connect action'
+  )
+  const syncState = await page.evaluate(() => window.api.getSyncState())
+  if (!syncState.keychainAvailable) {
+    check(
+      (await page.getByText('Remember token on this device').count()) > 0,
+      'offers opt-in local token storage when no system keychain is available'
+    )
+  }
+
+  await page.getByRole('button', { name: '125%', exact: true }).click()
+  const zoomSetting = await page.evaluate(() => localStorage.getItem('codeslate-zoom'))
+  check(zoomSetting === '1.25', 'display scale setting is persisted')
+  await page.getByRole('button', { name: '100%', exact: true }).click()
+
+  await page.locator('#editor-font').selectOption('16')
+  const fontSetting = await page.evaluate(() => ({
+    stored: localStorage.getItem('codeslate-editor-font'),
+    css: getComputedStyle(document.documentElement)
+      .getPropertyValue('--cs-editor-font-size')
+      .trim()
+  }))
+  check(
+    fontSetting.stored === '16' && fontSetting.css === '16px',
+    'editor font size setting updates the editor'
+  )
+
+  await page.locator('header').getByRole('button', { name: 'Home', exact: true }).click()
+  await page.locator('aside').getByText('Renamed Note', { exact: true }).first().click()
+  await page.locator('.cm-content').waitFor({ timeout: 10000 })
+  const editorFontSize = await page
+    .locator('.cm-content')
+    .evaluate((element) => getComputedStyle(element).fontSize)
+  check(editorFontSize === '16px', 'editor font size applies to the note editor')
+
+  await page.getByRole('button', { name: 'Export note' }).click()
+  const exportDialog = page.getByRole('dialog')
+  await exportDialog.getByText('Markdown (.md)').waitFor({ timeout: 10000 })
+  check(
+    (await exportDialog.getByText('HTML (.html)').count()) > 0 &&
+      (await exportDialog.getByText('PDF (.pdf)').count()) > 0 &&
+      (await exportDialog.getByText('Print-friendly view').count()) > 0,
+    'export dialog offers Markdown, HTML, PDF, and print'
+  )
+  await exportDialog.getByRole('button').filter({ hasText: 'Markdown (.md)' }).click()
+  const markdownExport = await waitForDisk(join(exportDir, 'Renamed Note.md'))
+  check(
+    Boolean(markdownExport && markdownExport.toString('utf8').includes('# Renamed Note')),
+    'Markdown export writes the note'
+  )
+
+  await page.getByRole('button', { name: 'Export note' }).click()
+  const htmlDialog = page.getByRole('dialog')
+  await htmlDialog.getByText('HTML (.html)').waitFor({ timeout: 10000 })
+  await htmlDialog.getByRole('button').filter({ hasText: 'HTML (.html)' }).click()
+  const htmlExport = await waitForDisk(join(exportDir, 'Renamed Note.html'))
+  check(
+    Boolean(
+      htmlExport &&
+        htmlExport.toString('utf8').includes('<article class="note">') &&
+        htmlExport.toString('utf8').includes('data:image/png')
+    ),
+    'HTML export embeds workspace images'
+  )
+
+  await page.getByRole('button', { name: 'Export note' }).click()
+  const pdfDialog = page.getByRole('dialog')
+  await pdfDialog.getByText('PDF (.pdf)').waitFor({ timeout: 10000 })
+  await pdfDialog.getByRole('button').filter({ hasText: 'PDF (.pdf)' }).click()
+  const pdfExport = await waitForDisk(join(exportDir, 'Renamed Note.pdf'), (data) =>
+    data.subarray(0, 4).toString() === '%PDF'
+  )
+  check(Boolean(pdfExport), 'PDF export writes a valid PDF')
 
   const relevant = errors.filter(
     (text) => !text.includes('Autofill') && !text.includes('Electron Security Warning')

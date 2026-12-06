@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { useStore } from '@/store'
+import { useStore, ZOOM_LEVELS } from '@/store'
 import { CommandPalette } from './components/CommandPalette'
 import { Dashboard } from './components/Dashboard'
 import { NoteView } from './components/NoteView'
@@ -11,6 +11,7 @@ import { SnippetDialog } from './components/SnippetDialog'
 import { SnippetsView } from './components/SnippetsView'
 import { TaskDialog } from './components/TaskDialog'
 import { TasksView } from './components/TasksView'
+import { TemplateDialog } from './components/TemplateDialog'
 import { Toasts } from './components/Toasts'
 import { TopBar } from './components/TopBar'
 import { Welcome } from './components/Welcome'
@@ -24,12 +25,25 @@ export default function App(): ReactNode {
   useEffect(() => {
     const store = useStore.getState()
     store.initTheme()
+    store.initDisplay()
     void store.loadRecents()
-    const unsubscribe = window.api.onFsEvent((event) => {
+    const unsubscribeFs = window.api.onFsEvent((event) => {
       void useStore.getState().handleFsEvent(event)
     })
-    return unsubscribe
+    const unsubscribeSync = window.api.onSyncEvent((state) => {
+      useStore.getState().handleSyncEvent(state)
+    })
+    return () => {
+      unsubscribeFs()
+      unsubscribeSync()
+    }
   }, [])
+
+  useEffect(() => {
+    const store = useStore.getState()
+    if (root) void store.loadSync()
+    else store.clearSync()
+  }, [root])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -37,8 +51,31 @@ export default function App(): ReactNode {
       const store = useStore.getState()
       const mod = event.ctrlKey || event.metaKey
       const key = event.key.toLowerCase()
+      const zoomIndex = ZOOM_LEVELS.findIndex((level) => Math.abs(level - store.zoom) < 0.001)
+      const currentZoom = zoomIndex >= 0 ? zoomIndex : 2
 
-      if (mod && key === 'k') {
+      if (event.altKey && key === 'arrowleft') {
+        event.preventDefault()
+        void store.goBack()
+      } else if (event.altKey && key === 'arrowright') {
+        event.preventDefault()
+        void store.goForward()
+      } else if (mod && key === '[') {
+        event.preventDefault()
+        void store.goBack()
+      } else if (mod && key === ']') {
+        event.preventDefault()
+        void store.goForward()
+      } else if (mod && (key === '=' || key === '+')) {
+        event.preventDefault()
+        store.setZoom(ZOOM_LEVELS[Math.min(ZOOM_LEVELS.length - 1, currentZoom + 1)])
+      } else if (mod && key === '-') {
+        event.preventDefault()
+        store.setZoom(ZOOM_LEVELS[Math.max(0, currentZoom - 1)])
+      } else if (mod && key === '0') {
+        event.preventDefault()
+        store.setZoom(1)
+      } else if (mod && key === 'k') {
         event.preventDefault()
         store.setPaletteOpen(!store.paletteOpen)
       } else if (mod && event.shiftKey && key === 'n') {
@@ -92,6 +129,7 @@ export default function App(): ReactNode {
 
       <CommandPalette />
       <QuickCapture />
+      <TemplateDialog />
       <TaskDialog />
       <SnippetDialog />
       <PromptDialog />

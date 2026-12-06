@@ -1,5 +1,8 @@
 import {
+  CalendarDays,
   CheckSquare,
+  Cloud,
+  CloudCheck,
   Code2,
   FilePlus2,
   FileText,
@@ -7,6 +10,7 @@ import {
   FolderOpen,
   FolderPlus,
   LayoutDashboard,
+  LayoutTemplate,
   Moon,
   RefreshCw,
   Search,
@@ -56,6 +60,13 @@ export function CommandPalette(): ReactNode {
   const setView = useStore((state) => state.setView)
   const setQuickCaptureOpen = useStore((state) => state.setQuickCaptureOpen)
   const saveCurrent = useStore((state) => state.saveCurrent)
+  const sync = useStore((state) => state.sync)
+  const syncNow = useStore((state) => state.syncNow)
+  const selectedFolder = useStore((state) => state.selectedFolder)
+  const openPrompt = useStore((state) => state.openPrompt)
+  const createFolder = useStore((state) => state.createFolder)
+  const setTemplateDialogOpen = useStore((state) => state.setTemplateDialogOpen)
+  const openDailyNote = useStore((state) => state.openDailyNote)
 
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SearchHit[]>([])
@@ -86,9 +97,48 @@ export function CommandPalette(): ReactNode {
     return () => window.clearTimeout(timer)
   }, [query, open])
 
+  const newFolder = (): void => {
+    const base = selectedFolder === null ? 'Notes' : selectedFolder
+    openPrompt({
+      title: 'New folder',
+      label: 'Path relative to the workspace',
+      value: base ? `${base}/New folder` : 'New folder',
+      confirmLabel: 'Create',
+      onSubmit: (value) => {
+        const clean = value.replace(/\/+$/, '')
+        const index = clean.lastIndexOf('/')
+        return createFolder(
+          index >= 0 ? clean.slice(0, index) : '',
+          index >= 0 ? clean.slice(index + 1) : clean
+        )
+      }
+    })
+  }
+
   const actions = useMemo(
     () => [
       { key: 'new-note', label: 'New note', sub: 'Ctrl/Cmd + N', icon: FilePlus2, run: () => void newNote() },
+      {
+        key: 'new-folder',
+        label: 'New folder',
+        sub: selectedFolder ? `In ${selectedFolder}` : 'In Notes',
+        icon: FolderPlus,
+        run: newFolder
+      },
+      {
+        key: 'new-from-template',
+        label: 'New note from template',
+        sub: selectedFolder ? `In ${selectedFolder}` : 'In Notes',
+        icon: LayoutTemplate,
+        run: () => setTemplateDialogOpen(true)
+      },
+      {
+        key: 'daily-note',
+        label: "Open today's daily note",
+        sub: 'Create it if it does not exist',
+        icon: CalendarDays,
+        run: () => void openDailyNote()
+      },
       { key: 'new-task', label: 'New task', sub: '', icon: CheckSquare, run: () => void newTask() },
       { key: 'new-snippet', label: 'New snippet', sub: '', icon: Code2, run: () => void newSnippet() },
       {
@@ -99,6 +149,21 @@ export function CommandPalette(): ReactNode {
         run: () => setQuickCaptureOpen(true)
       },
       { key: 'save', label: 'Save current note', sub: 'Ctrl/Cmd + S', icon: FileText, run: () => void saveCurrent() },
+      sync?.configured
+        ? {
+            key: 'sync-now',
+            label: 'Back up workspace to GitHub',
+            sub: sync.autoSync ? 'Sync now' : 'Manual backup',
+            icon: CloudCheck,
+            run: () => void syncNow()
+          }
+        : {
+            key: 'sync-setup',
+            label: 'Set up GitHub backup',
+            sub: 'Connect a personal repository',
+            icon: Cloud,
+            run: () => setView('settings')
+          },
       { key: 'home', label: 'Go to dashboard', sub: '', icon: LayoutDashboard, run: () => setView('dashboard') },
       { key: 'tasks', label: 'Go to tasks', sub: '', icon: CheckSquare, run: () => setView('tasks') },
       { key: 'snippets', label: 'Go to snippets', sub: '', icon: Code2, run: () => setView('snippets') },
@@ -120,7 +185,26 @@ export function CommandPalette(): ReactNode {
       },
       { key: 'refresh', label: 'Rescan workspace files', sub: '', icon: RefreshCw, run: () => void refresh() }
     ],
-    [newNote, newTask, newSnippet, setQuickCaptureOpen, saveCurrent, setView, toggleTheme, openWorkspace, createWorkspace, refresh]
+    [
+      newNote,
+      newTask,
+      newSnippet,
+      setQuickCaptureOpen,
+      saveCurrent,
+      setView,
+      toggleTheme,
+      openWorkspace,
+      createWorkspace,
+      refresh,
+      sync,
+      syncNow,
+      selectedFolder,
+      openPrompt,
+      createFolder,
+      newFolder,
+      setTemplateDialogOpen,
+      openDailyNote
+    ]
   )
 
   const items: Item[] = useMemo(() => {

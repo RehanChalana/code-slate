@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Code Slate is an offline-first Jira + Confluence + progress tracker for developers and their agents. Tasks, docs, notes, snippets, and progress as plain Markdown files backed up to GitHub."
+    />
+    <meta property="og:title" content="Code Slate — offline Jira + Confluence + progress tracker" />
+    <meta
+      property="og:description"
+      content="Plan tasks, write docs, track progress, and keep everything as portable Markdown files. Built for you and your agents."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="screenshot-editor.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>Code Slate — offline Jira + Confluence + progress tracker</title>
+    <link rel="icon" href="icon.png" />
+    <link rel="stylesheet" href="site.css" />
+  </head>
+  <body>
+    <header class="site">
+      <div class="wrap">
+        <nav>
+          <a class="brand" href="./">
+            <span class="brand-mark">CS</span>
+            Code Slate
+          </a>
+          <div class="links">
+            <a href="#why">Why</a>
+            <a href="#screens">Screens</a>
+            <a href="#agents">For agents</a>
+            <a href="#backup">Backup</a>
+            <a href="https://github.com/RehanChalana/code-slate">GitHub</a>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap">
+        <section class="hero">
+          <div>
+            <div class="eyebrow">Offline-first · Markdown-native · Git-backed</div>
+            <h1>Your offline <span class="grad">Jira + Confluence + progress tracker.</span></h1>
+            <p class="lede">
+              One desktop workspace for tasks, docs, notes, snippets, and progress. Everything is a
+              plain Markdown file in a folder you own — ready for you and your agents.
+            </p>
+            <div class="cta">
+              <a class="btn primary" href="https://github.com/RehanChalana/code-slate/releases">
+                Download Code Slate
+              </a>
+              <a class="btn ghost" href="https://github.com/RehanChalana/code-slate">
+                View on GitHub
+              </a>
+            </div>
+            <div class="stats">
+              <div><strong>No database</strong>Plain files on disk</div>
+              <div><strong>No account</strong>Your workspace, your machine</div>
+              <div><strong>GitHub backup</strong>Private repo, your token</div>
+            </div>
+          </div>
+          <div>
+            <img
+              class="hero-shot"
+              src="screenshot-editor.png"
+              alt="Code Slate editor with tabs, Markdown toolbar, split preview, image, and backlinks"
+            />
+          </div>
+        </section>
+      </div>
+
+      <section id="why">
+        <div class="wrap">
+          <div class="section-head">
+            <div class="tagline"><span class="dot"></span> Three tools in one workspace</div>
+            <h2>Plan like Jira. Write like Confluence. Track like a dashboard.</h2>
+            <p>
+              Stop scattering project context across issue trackers, wikis, and note apps. Code
+              Slate keeps the useful structure while leaving the content portable.
+            </p>
+          </div>
+          <div class="grid3">
+            <div class="card">
+              <h3>Plan tasks</h3>
+              <p>
+                Kanban board, priorities, due dates, projects, tags, and task files with YAML
+                frontmatter. Drag a card and the Markdown changes on disk.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Write docs</h3>
+              <p>
+                Notes, technical docs, project pages, snippets, wiki links, backlinks, and a
+                keyboard-first command palette. Markdown is the source of truth.
+              </p>
+            </div>
+            <div class="card">
+              <h3>Track progress</h3>
+              <p>
+                Dashboard counts, due-soon tasks, project rollups, daily notes, and Git-backed
+                history. Know what is moving without opening five tools.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="screens">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>Built for real developer work.</h2>
+            <p>
+              Fast editing, rendered reading, resizable splits, tags, templates, and export — all
+              local, all Markdown.
+            </p>
+          </div>
+          <div class="gallery">
+            <figure>
+              <img class="shot" src="screenshot-dashboard.png" alt="Code Slate dashboard" loading="lazy" />
+              <figcaption>Dashboard: recent docs, task status, due-soon work, and projects.</figcaption>
+            </figure>
+            <figure>
+              <img class="shot" src="screenshot-tasks.png" alt="Code Slate Kanban task board" loading="lazy" />
+              <figcaption>A real Kanban board backed by task files, not a database.</figcaption>
+            </figure>
+            <figure>
+              <img class="shot" src="screenshot-reader.png" alt="Full-screen rendered reading view" loading="lazy" />
+              <figcaption>Full-screen rendered reading mode, with a print-friendly view.</figcaption>
+            </figure>
+            <figure>
+              <img class="shot" src="screenshot-templates.png" alt="New note from template dialog" loading="lazy" />
+              <figcaption>Reusable note templates and one-click daily notes.</figcaption>
+            </figure>
+            <figure>
+              <img class="shot" src="screenshot-filters.png" alt="Sidebar tag filters" loading="lazy" />
+              <figcaption>Tag browser and filters by type, tag, or project.</figcaption>
+            </figure>
+            <figure>
+              <img class="shot" src="screenshot-trash.png" alt="Local trash and restore" loading="lazy" />
+              <figcaption>A local trash with restore and undo. Deletes are recoverable.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="agents">
+        <div class="wrap">
+          <div class="agents">
+            <div>
+              <div class="eyebrow">For you and your agents</div>
+              <h2>An agent-readable workspace with no hidden state.</h2>
+              <p>
+                Every note, task, and project is a Markdown file with stable YAML frontmatter. Point
+                an agent at the folder and it can read, write, diff, search, and commit the same
+                content you use — no proprietary API, migration, or sync service.
+              </p>
+              <ul class="checklist">
+                <li>Plain files and predictable paths</li>
+                <li>Task state, due dates, priorities, and tags in frontmatter</li>
+                <li>One Git commit per sync batch, with full history</li>
+                <li>Works offline; syncs to your private GitHub repo</li>
+              </ul>
+            </div>
+            <pre class="tree"><span class="dir">my-workspace/</span>
+├── <span class="dir">Notes/</span>
+│   ├── <span class="file">architecture.md</span>      <span class="meta"># title, tags, links</span>
+│   └── <span class="file">instruction-set.md</span>
+├── <span class="dir">Projects/Octoman/</span>
+│   ├── <span class="file">project.md</span>
+│   └── <span class="dir">Tasks/</span>
+│       ├── <span class="file">task-001-schip.md</span> <span class="meta"># status: in-progress</span>
+│       └── <span class="file">task-002-keypad.md</span>
+├── <span class="dir">Snippets/</span>
+│   └── <span class="file">fetch-retry.md</span>
+├── <span class="dir">Templates/</span>
+│   ├── <span class="file">Meeting notes.md</span>
+│   └── <span class="file">Daily note.md</span>
+└── <span class="dir">Attachments/</span>
+    └── <span class="file">architecture.svg</span></pre>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="section-head">
+            <h2>Everything you expect, minus the lock-in.</h2>
+          </div>
+          <div class="feature-grid">
+            <div class="feature"><strong>Kanban tasks</strong><span>Backlog, todo, in-progress, done. Drag to write status to disk.</span></div>
+            <div class="feature"><strong>Markdown editor</strong><span>CodeMirror 6, live preview, draggable split, formatting toolbar.</span></div>
+            <div class="feature"><strong>Wiki links</strong><span>[[Target]] links and backlinks computed from your files.</span></div>
+            <div class="feature"><strong>Search</strong><span>Full-text across titles, bodies, tags, and projects.</span></div>
+            <div class="feature"><strong>Attachments</strong><span>Drag images/files or paste screenshots into a note.</span></div>
+            <div class="feature"><strong>Trash & undo</strong><span>Deleted notes move to a local trash with one-click restore.</span></div>
+            <div class="feature"><strong>Tabs & history</strong><span>Keep notes open and move back and forward through your trail.</span></div>
+            <div class="feature"><strong>Templates</strong><span>Reusable note templates and one-click daily journal entries.</span></div>
+            <div class="feature"><strong>Export</strong><span>Markdown, standalone HTML, PDF, and a print-friendly reading view.</span></div>
+            <div class="feature"><strong>Display scale</strong><span>80–150% UI scaling and independent editor font size.</span></div>
+            <div class="feature"><strong>Tags & filters</strong><span>Browse tags and filter the explorer by type, tag, or project.</span></div>
+            <div class="feature"><strong>GitHub backup</strong><span>Your repo, your token, automatic conflict-safe sync.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="backup">
+        <div class="wrap">
+          <div class="agents">
+            <div>
+              <div class="eyebrow">Backup without a backend</div>
+              <h2>Your notes, in your private GitHub repo.</h2>
+              <p>
+                Code Slate has no account, server, or shared credential. Connect a private
+                repository with your own fine-grained token. The app commits and pushes the
+                workspace, pulls changes from other machines, and never force-pushes or silently
+                overwrites conflicting notes.
+              </p>
+              <ul class="checklist">
+                <li>Token encrypted with the OS keychain, or opt-in local encryption</li>
+                <li>Conflict-safe pull/merge with keep-local or keep-GitHub resolution</li>
+                <li>Restore into a new folder on any machine</li>
+              </ul>
+              <div class="cta">
+                <a class="btn ghost" href="https://github.com/RehanChalana/code-slate/blob/main/docs/SYNC.md">
+                  Read the sync guide
+                </a>
+              </div>
+            </div>
+            <figure>
+              <img class="shot" src="screenshot-sync.png" alt="GitHub backup settings" loading="lazy" />
+              <figcaption>Bring your own private repo and personal access token.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="quick">
+            <div>
+              <div class="eyebrow">Quick start</div>
+              <h2>Run it locally in a minute.</h2>
+              <p>
+                Code Slate is an Electron desktop app. Build from source with Node.js 20+ and npm;
+                packaged Linux and Windows builds are in the repository releases.
+              </p>
+              <div class="cta">
+                <a class="btn primary" href="https://github.com/RehanChalana/code-slate/releases">
+                  Download a build
+                </a>
+                <a class="btn ghost" href="https://github.com/RehanChalana/code-slate#getting-started">
+                  Build from source
+                </a>
+              </div>
+            </div>
+            <pre class="code"><span class="c"># clone and run</span>
+git clone https://github.com/RehanChalana/code-slate.git
+cd code-slate
+npm install
+npm run dev
+
+<span class="c"># tests</span>
+npm test
+npm run test:e2e</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <span>Code Slate · offline Jira + Confluence + progress tracker for you and your agents.</span>
+        <span>
+          <a href="https://github.com/RehanChalana/code-slate">GitHub</a> ·
+          <a href="https://github.com/RehanChalana/code-slate/blob/main/LICENSE">MIT</a> ·
+          <a href="https://rehanchalana.github.io/code-slate/">GitHub Pages</a>
+        </span>
+      </div>
+    </footer>
+  </body>
+</html>
