@@ -7,11 +7,14 @@
 Everything is a plain `.md` file in a folder you choose. No database. No Code Slate account. No server. Readable by any editor, diffable in Git, and ready for the agents working alongside you.
 
 [![Website](https://img.shields.io/badge/website-GitHub%20Pages-7aa2f7)](https://rehanchalana.github.io/code-slate/)
+[![GitHub stars](https://img.shields.io/github/stars/RehanChalana/code-slate?style=social)](https://github.com/RehanChalana/code-slate)
 [![License: MIT](https://img.shields.io/badge/license-MIT-9ece6a)](LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-45-47848F)](https://www.electronjs.org/)
 [![Markdown](https://img.shields.io/badge/source-Markdown-e0af68)](https://commonmark.org/)
 
 **Links:** [Website](https://rehanchalana.github.io/code-slate/) · [GitHub backup guide](docs/SYNC.md) · [Delivery notes](docs/PLAN.md) · [Demo script](docs/DEMO.md)
+
+⭐ **If Code Slate is useful, star the repo** — it helps other developers discover it: <https://github.com/RehanChalana/code-slate>
 
 ![Code Slate editor](docs/screenshot-editor.png)
 

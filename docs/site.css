@@ -182,6 +182,70 @@ h1 .grad {
   text-decoration: none;
 }
 
+.btn.star {
+  background: #e3b341;
+  color: #1a1300;
+  box-shadow: 0 6px 20px rgba(227, 179, 65, 0.18);
+}
+
+.btn.star:hover {
+  filter: brightness(1.08);
+  text-decoration: none;
+}
+
+.star-callout {
+  padding: 20px 0 70px;
+}
+
+.star-card {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 30px 34px;
+  border: 1px solid rgba(227, 179, 65, 0.38);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(600px 220px at 8% 50%, rgba(227, 179, 65, 0.12), transparent 70%),
+    linear-gradient(180deg, rgba(22, 28, 39, 0.95), rgba(15, 19, 27, 0.95));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+}
+
+.star-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 58px;
+  height: 58px;
+  border: 1px solid rgba(227, 179, 65, 0.5);
+  border-radius: 50%;
+  background: rgba(227, 179, 65, 0.12);
+  color: #e3b341;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.star-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.star-copy h2 {
+  margin: 6px 0 7px;
+  font-size: clamp(20px, 2.6vw, 30px);
+  letter-spacing: -0.02em;
+}
+
+.star-copy p {
+  margin: 0;
+  max-width: 660px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.star-card .btn.star {
+  flex: 0 0 auto;
+}
+
 .hero-shot,
 .shot {
   display: block;
@@ -436,6 +500,10 @@ footer .wrap {
   }
   .gallery {
     grid-template-columns: 1fr;
+  }
+  .star-card {
+    flex-direction: column;
+    align-items: flex-start;
   }
   nav .links {
     display: none;
