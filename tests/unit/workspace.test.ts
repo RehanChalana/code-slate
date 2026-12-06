@@ -316,6 +316,25 @@ describe('Workspace', () => {
     expect(doc.content).not.toContain('{{title}}')
   })
 
+  it('creates tasks from a reusable task template', async () => {
+    await write(
+      root,
+      'Templates/Task.md',
+      '---\ntype: task\ntitle: Task\nstatus: todo\npriority: high\ntags:\n  - reusable\n---\n\n# {{title}}\n\n- [ ] step\n'
+    )
+    const meta = await workspace.createFromTemplate(
+      'Templates/Task.md',
+      'Inbox/task-new.md',
+      'New task'
+    )
+    expect(meta.type).toBe('task')
+    expect(meta.status).toBe('todo')
+    expect(meta.priority).toBe('high')
+    const doc = await workspace.readDoc('Inbox/task-new.md')
+    expect(doc.body).toContain('# New task')
+    expect(doc.body).toContain('step')
+  })
+
   it('moves deleted files to trash and restores them', async () => {
     const item = await workspace.deletePath('Notes/Welcome.md')
     expect(item.originalPath).toBe('Notes/Welcome.md')

@@ -71,7 +71,7 @@ Code Slate is a lightweight personal/team workspace, not a replacement for Jira 
 | Search | Full-text search across titles, bodies, tags, and projects; `Ctrl/Cmd+K` command palette |
 | Organization | Tag browser, explorer filters by type/tag/project, projects, nested folders |
 | Attachments | Drag images/files or URLs into the editor; paste screenshots; files copied to `Attachments/`; workspace images render in preview and exports |
-| Templates | Note templates stored as Markdown in `Templates/`, starter templates, one-click daily notes in `Daily/` |
+| Templates | Note and task templates stored as Markdown in `Templates/`, starter templates, one-click daily notes in `Daily/` |
 | Safety | Local trash with restore, undo toast, content-hash save conflicts, watcher-driven reload |
 | Export | Markdown, standalone HTML with embedded images, PDF, print-friendly reading view |
 | Display | 80–150% UI scale, independent editor font size |
@@ -262,7 +262,7 @@ On first launch, choose **Create workspace** to initialize a new folder with sta
 - `tests/e2e/smoke.mjs` launches the real Electron app against a temporary workspace and verifies: explorer hiding, dashboard stats, task board drag-and-drop, structured task/snippet editing, note editing and conflict handling, wiki links, title/file rename, formatting toolbar, clipboard image paste, URL drop, workspace image rendering, full-screen reader, draggable split, tags/filters, templates, daily notes, tabs, back/forward, trash/restore, display scaling, editor font size, export (Markdown/HTML/PDF), GitHub backup settings, and a clean renderer console.
 
 ```bash
-npm test          # 48 unit tests
+npm test          # 49 unit tests
 npm run test:e2e  # 69 checks (one is keychain-dependent)
 npm run screenshots
 ```

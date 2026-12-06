@@ -71,6 +71,24 @@ tags:
 
 - [ ] 
 `
+  },
+  {
+    path: 'Templates/Task.md',
+    title: 'Task',
+    content: `---
+type: task
+title: Task
+status: todo
+priority: medium
+tags: []
+---
+
+# {{title}}
+
+## Checklist
+
+- [ ] 
+`
   }
 ]
 

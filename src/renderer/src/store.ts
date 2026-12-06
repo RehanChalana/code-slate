@@ -734,7 +734,11 @@ export const useStore = create<AppStore>((set, get) => ({
     const dir = project ? `Projects/${project}/Tasks` : 'Inbox'
     const path = uniquePath(state.docs, dir, 'task')
     try {
-      await window.api.createDoc(path, taskTemplate('New task', project ?? 'Inbox'))
+      if (state.docs['Templates/Task.md']) {
+        await window.api.createFromTemplate('Templates/Task.md', path, 'New task')
+      } else {
+        await window.api.createDoc(path, taskTemplate('New task', project ?? 'Inbox'))
+      }
       await get().refresh()
       await get().openDoc(path)
     } catch (error) {
