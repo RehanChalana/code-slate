@@ -1,7 +1,7 @@
 {
   "name": "code-slate",
-  "version": "0.1.0",
-  "description": "Offline-first, Markdown-native workspace for developers",
+  "version": "0.2.0",
+  "description": "Offline-first Jira + Confluence + progress tracker for developers and their agents",
   "main": "./out/main/index.js",
   "author": "Rehan Chalana",
   "license": "MIT",

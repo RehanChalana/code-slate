@@ -179,7 +179,7 @@ export function SettingsView(): ReactNode {
           </header>
           <div className="space-y-2 px-4 py-4 text-[12px] leading-relaxed text-muted">
             <p>
-              <span className="font-medium text-fg">Code Slate</span> 0.1.0 — an offline-first,
+              <span className="font-medium text-fg">Code Slate</span> 0.2.0 — an offline-first,
               Markdown-native workspace for developers.
             </p>
             <p>
